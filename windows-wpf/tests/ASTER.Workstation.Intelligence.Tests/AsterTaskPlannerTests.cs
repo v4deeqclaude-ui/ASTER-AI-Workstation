@@ -447,6 +447,17 @@ public sealed class AsterTaskPlannerTests
     }
 
     [Fact]
+    public void AdaptiveLearning_CapturesRepeatedBehaviorRequestWithoutAdjacentSentences()
+    {
+        const string message = "Я работаю над проектом. Не присылай мне каждый раз маленькие отчёты, присылай один итоговый.";
+        var candidate = AsterAdaptiveLearningService.TryBuildCandidate(message);
+
+        Assert.NotNull(candidate);
+        Assert.Contains("Не присылай мне каждый раз", candidate!.Rule, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("Я работаю над проектом", candidate.Rule, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public void AdaptiveLearning_CapturesExplicitPreference()
     {
         var candidate = AsterAdaptiveLearningService.TryBuildCandidate(
