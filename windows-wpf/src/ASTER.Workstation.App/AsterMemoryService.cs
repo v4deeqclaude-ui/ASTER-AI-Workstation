@@ -334,7 +334,7 @@ public static class AsterMemoryService
                 (x.ExactMatches > 0 || x.RelatedMatches > 0 || x.SemanticSimilarity >= 0.35))
             .OrderByDescending(x => x.Score)
             .ThenByDescending(x => x.Entry.UpdatedUtc)
-            .Take(Math.Clamp(limit, 1, 12))
+            .Take(Math.Clamp(limit, 1, 100))
             .Select(x =>
             {
                 x.Entry.RelevanceScore = x.Score;
