@@ -196,8 +196,8 @@ public static class AsterReasoningService
         if (questions.Length == 0)
             return "Перед выполнением нужно уточнить детали задачи.";
 
-        return "Перед выполнением нужно уточнить:\\n" +
-            string.Join("\\n", questions.Select((question, index) => $"{index + 1}. {question}"));
+        return "Перед выполнением нужно уточнить:\n" +
+            string.Join("\n", questions.Select((question, index) => $"{index + 1}. {question}"));
     }
 
     private static string RemoveNegatedRiskPhrases(string goal)
