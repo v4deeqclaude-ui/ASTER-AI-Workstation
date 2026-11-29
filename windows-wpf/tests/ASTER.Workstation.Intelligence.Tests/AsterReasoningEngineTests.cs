@@ -17,6 +17,16 @@ public sealed class AsterReasoningEngineTests
     }
 
     [Fact]
+    public void Analyze_DoesNotTreatHowToQuestionAsAnExecutionRequest()
+    {
+        var analysis = AsterReasoningService.Analyze("CHAT", "Как удалить старые записи?");
+
+        Assert.False(analysis.RequiresApproval);
+        Assert.False(analysis.RequiresClarification);
+        Assert.Equal("LOW", analysis.RiskLevel);
+    }
+
+    [Fact]
     public void Analyze_AllowsExplicitTargetButStillRequiresApproval()
     {
         var analysis = AsterReasoningService.Analyze("CHAT", "Удали файл Assets/old.tmp.");
