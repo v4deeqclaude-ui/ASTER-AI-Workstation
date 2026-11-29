@@ -14,7 +14,9 @@ public partial class SettingsWindow : Window
         var settings = AiProviderSettings.Load();
         OllamaEndpointBox.Text = settings.OllamaEndpoint;
         OllamaModelBox.Text = settings.OllamaModel;
-        LocalAiStatusText.Text = "Локальный ИИ ещё не проверен.";
+        LocalAiStatusText.Text = OllamaConnectionMonitor.Shared.Current.Message;
+        OllamaConnectionMonitor.Shared.StatusChanged += OllamaMonitor_StatusChanged;
+        Closed += (_, _) => OllamaConnectionMonitor.Shared.StatusChanged -= OllamaMonitor_StatusChanged;
         ConnectStatusText.Text = "Нажми «Проверить» или запусти встроенный коннектор.";
         AddConsoleLine("Открыты настройки локальной модели Qwen и ASTER Connect.");
         Loaded += SettingsWindow_Loaded;
@@ -29,6 +31,17 @@ public partial class SettingsWindow : Window
             AddConsoleLine("Найдена сохранённая авторизация GitHub: " + login);
         }
         catch { GitHubAuthStatusText.Text = GitHubOAuthClient.HasClientSecret() ? "GitHub не подключён. Можно выполнить вход." : "Добавь Client Secret GitHub App, затем нажми «Войти через GitHub»."; }
+    }
+
+    private void OllamaMonitor_StatusChanged(OllamaConnectionSnapshot snapshot)
+    {
+        Dispatcher.BeginInvoke(() =>
+        {
+            LocalAiStatusText.Text = snapshot.Message +
+                (snapshot.LastError is null ? "" : Environment.NewLine + "Диагностика: " + snapshot.LastError) +
+                (snapshot.LastSuccessfulCheck is null ? "" : Environment.NewLine + "Последняя успешная проверка: " + snapshot.LastSuccessfulCheck.Value.ToString("HH:mm:ss"));
+            AddConsoleLine(snapshot.Message);
+        });
     }
 
     private CancellationTokenSource? _githubAuthCancellation;
@@ -122,8 +135,10 @@ public partial class SettingsWindow : Window
             settings.OllamaEndpoint = endpoint;
             settings.OllamaModel = model;
             settings.Save();
+            OllamaConnectionMonitor.Shared.UpdateConfiguration(endpoint, model);
+            _ = OllamaConnectionMonitor.Shared.CheckNowAsync();
 
-            StatusText.Text = "Настройки локального ИИ сохранены.";
+            StatusText.Text = "Настройки локального ИИ сохранены. ASTER автоматически проверяет подключение.";
             AddConsoleLine($"Сохранены настройки Ollama: {endpoint}, модель {model}.");
             WorkspaceActivityLog.Write("SETTINGS", "Сохранены настройки локальной модели Ollama.");
         }
@@ -137,34 +152,21 @@ public partial class SettingsWindow : Window
     private async void CheckOllama_Click(object sender, RoutedEventArgs e)
     {
         CheckOllamaButton.IsEnabled = false;
-        LocalAiStatusText.Text = "Проверяем Ollama и список моделей…";
+        LocalAiStatusText.Text = "Выполняется внеочередная проверка Ollama…";
         try
         {
-            var endpoint = OllamaEndpointBox.Text.Trim().TrimEnd('/');
-            var models = await OllamaChatClient.GetInstalledModelsAsync(endpoint);
-            var model = OllamaModelBox.Text.Trim();
-            if (models.Contains(model, StringComparer.OrdinalIgnoreCase))
-            {
-                LocalAiStatusText.Text = "Ollama доступен. Модель " + model + " установлена.";
-                AddConsoleLine("Проверка Ollama успешна; выбранная модель найдена.");
-            }
-            else
-            {
-                LocalAiStatusText.Text = models.Count == 0
-                    ? "Ollama отвечает, но установленных моделей не найдено."
-                    : "Ollama доступен, но модель " + model + " не найдена. Установленные: " + string.Join(", ", models);
-                AddConsoleLine("Ollama доступен; выбранная модель отсутствует.");
-            }
+            OllamaConnectionMonitor.Shared.UpdateConfiguration(
+                OllamaEndpointBox.Text.Trim().TrimEnd('/'), OllamaModelBox.Text.Trim());
+            await OllamaConnectionMonitor.Shared.CheckNowAsync();
+            LocalAiStatusText.Text = OllamaConnectionMonitor.Shared.Current.Message;
+            AddConsoleLine(LocalAiStatusText.Text);
         }
         catch (Exception ex)
         {
-            LocalAiStatusText.Text = "Ollama недоступен: " + ex.Message;
-            AddConsoleLine("Проверка Ollama завершилась ошибкой: " + ex.Message);
+            LocalAiStatusText.Text = "Проверка не выполнена: " + ex.Message;
+            AddConsoleLine(LocalAiStatusText.Text);
         }
-        finally
-        {
-            CheckOllamaButton.IsEnabled = true;
-        }
+        finally { CheckOllamaButton.IsEnabled = true; }
     }
 
     private async void StartConnect_Click(object sender, RoutedEventArgs e)
