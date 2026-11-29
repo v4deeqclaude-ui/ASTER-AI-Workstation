@@ -25,7 +25,7 @@
                     <Border BorderBrush="#24465D" BorderThickness="0,0,0,1" Padding="10">
                         <StackPanel>
                             <TextBlock Text="{Binding DisplayText}" TextWrapping="Wrap" FontSize="13"/>
-                            <TextBlock Text="{Binding SourceWorkspace, StringFormat=Раздел: {0}}" Foreground="#8FA7B8" FontSize="10" Margin="0,5,0,0"/>
+                            <TextBlock Text="{Binding SourceWorkspace}" Foreground="#8FA7B8" FontSize="10" Margin="0,5,0,0"/>
                         </StackPanel>
                     </Border>
                 </DataTemplate>
