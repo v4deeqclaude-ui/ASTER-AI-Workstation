@@ -23,14 +23,30 @@ public partial class SettingsWindow : Window
     {
         try
         {
-            var login = await GitHubDeviceFlowClient.GetUserLoginAsync();
+            var login = await GitHubOAuthClient.GetUserLoginAsync();
             GitHubAuthStatusText.Text = "GitHub подключён: " + login;
             AddConsoleLine("Найдена сохранённая авторизация GitHub: " + login);
         }
-        catch { GitHubAuthStatusText.Text = "GitHub не подключён."; }
+        catch { GitHubAuthStatusText.Text = GitHubOAuthClient.HasClientSecret() ? "GitHub не подключён. Можно выполнить вход." : "Добавь Client Secret GitHub App, затем нажми «Войти через GitHub»."; }
     }
 
     private CancellationTokenSource? _githubAuthCancellation;
+
+    private void SaveGitHubSecret_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            GitHubOAuthClient.SaveClientSecret(GitHubClientSecretBox.Password);
+            GitHubClientSecretBox.Clear();
+            GitHubAuthStatusText.Text = "Client Secret сохранён в защищённом хранилище Windows.";
+            AddConsoleLine("Client Secret GitHub App сохранён с шифрованием DPAPI.");
+        }
+        catch (Exception ex)
+        {
+            GitHubAuthStatusText.Text = "Не удалось сохранить Client Secret: " + ex.Message;
+            AddConsoleLine("Ошибка сохранения Client Secret: " + ex.Message);
+        }
+    }
 
     private async void ConnectGitHub_Click(object sender, RoutedEventArgs e)
     {
@@ -41,25 +57,22 @@ public partial class SettingsWindow : Window
         var cancellationToken = _githubAuthCancellation.Token;
         try
         {
-            GitHubAuthStatusText.Text = "Запрашиваем код подтверждения у GitHub…";
-            var authorization = await GitHubDeviceFlowClient.BeginAsync(cancellationToken);
-            GitHubDeviceCodeText.Text = authorization.UserCode;
-            GitHubAuthStatusText.Text = "Введи код на открывшейся странице GitHub. Окно ASTER оставь открытым.";
-            AddConsoleLine("Получен код Device Flow. Открываем страницу подтверждения GitHub.");
-            Process.Start(new ProcessStartInfo(authorization.VerificationUri) { UseShellExecute = true });
-            var login = await GitHubDeviceFlowClient.CompleteAsync(authorization,
-                message => Dispatcher.Invoke(() => GitHubAuthStatusText.Text = message), cancellationToken);
+            if (!GitHubOAuthClient.HasClientSecret() && !string.IsNullOrWhiteSpace(GitHubClientSecretBox.Password))
+            {
+                GitHubOAuthClient.SaveClientSecret(GitHubClientSecretBox.Password);
+                GitHubClientSecretBox.Clear();
+            }
+            GitHubAuthStatusText.Text = "Подготавливаем безопасный вход…";
+            var login = await GitHubOAuthClient.ConnectAsync(message => Dispatcher.Invoke(() => GitHubAuthStatusText.Text = message), cancellationToken);
             GitHubAuthStatusText.Text = "GitHub успешно подключён: " + login;
-            GitHubDeviceCodeText.Text = "";
-            AddConsoleLine("GitHub авторизован: " + login + ". Токен защищён хранилищем Windows DPAPI.");
-            WorkspaceActivityLog.Write("GITHUB", "Успешная авторизация GitHub Device Flow.");
+            AddConsoleLine("GitHub авторизован через браузер OAuth + PKCE: " + login);
+            WorkspaceActivityLog.Write("GITHUB", "Успешная браузерная OAuth-авторизация GitHub.");
         }
         catch (OperationCanceledException) { GitHubAuthStatusText.Text = "Подключение GitHub отменено."; }
         catch (Exception ex)
         {
             GitHubAuthStatusText.Text = "Не удалось подключить GitHub: " + ex.Message;
             AddConsoleLine("Ошибка авторизации GitHub: " + ex.Message);
-            GitHubDeviceCodeText.Text = "";
         }
         finally { ConnectGitHubButton.IsEnabled = true; }
     }
@@ -67,8 +80,7 @@ public partial class SettingsWindow : Window
     private void DisconnectGitHub_Click(object sender, RoutedEventArgs e)
     {
         _githubAuthCancellation?.Cancel();
-        GitHubDeviceFlowClient.Disconnect();
-        GitHubDeviceCodeText.Text = "";
+        GitHubOAuthClient.Disconnect();
         GitHubAuthStatusText.Text = "GitHub отключён на этом компьютере.";
         AddConsoleLine("Локальная авторизация GitHub удалена.");
         WorkspaceActivityLog.Write("GITHUB", "Пользователь отключил GitHub.");
