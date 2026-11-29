@@ -63,7 +63,7 @@ public sealed class AsterConversationContextServiceTests
         Assert.True(reasoning.IsFollowUp);
         Assert.True(reasoning.RequiresApproval);
         Assert.False(reasoning.RequiresClarification);
-        Assert.Contains("старше года", reasoning.Goal);
+        Assert.Contains("старше года", reasoning.ResolvedGoal);
         Assert.Contains("КОНТЕКСТ ПРОДОЛЖЕНИЯ",
             AsterTaskPlanner.BuildGuidance("CHAT", "все записи старше года", context.PriorUserMessage));
     }
