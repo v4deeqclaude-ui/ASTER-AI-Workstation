@@ -96,7 +96,7 @@ public static class AsterResponseQualityGuard
             .Replace("не подтверждалось", " ", StringComparison.Ordinal);
         var hasPositiveVerification = Regex.IsMatch(
             verificationScanText,
-            @"\b(?:проверено|проверил|проверили|проверка пройдена|подтверждено|подтверждаю|подтвердили|есть подтверждение)\b",
+            @"\b(?:проверено|проверен|проверена|проверены|проверил|проверили|прошла проверку|прошли проверку|проверка пройдена|тесты пройдены|подтверждено|подтверждаю|подтвердили|есть подтверждение)\b",
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
         if (UnsupportedCertainty.Any(x => normalized.Contains(x, StringComparison.Ordinal)) &&
