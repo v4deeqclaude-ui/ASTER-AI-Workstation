@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Reflection;
 using System.Text;
+using System.Text.Json;
 using Microsoft.Win32;
 
 namespace ASTER.Workstation.App;
@@ -122,6 +123,44 @@ public sealed class FlStudioConnectorService
         return destination;
     }
 
+    public async Task<FlStudioBridgeReply> SendBridgeCommandAsync(
+        string command, object? arguments = null, TimeSpan? timeout = null)
+    {
+        var folder = GetBridgeRuntimeFolder();
+        Directory.CreateDirectory(folder);
+        var commandPath = Path.Combine(folder, "command.json");
+        var id = Guid.NewGuid().ToString("N");
+        var responsePath = Path.Combine(folder, "response_" + id + ".json");
+        var payload = JsonSerializer.Serialize(new
+        {
+            id,
+            command,
+            args = arguments ?? new { }
+        });
+        var temporaryPath = commandPath + "." + id + ".tmp";
+        await File.WriteAllTextAsync(temporaryPath, payload, new UTF8Encoding(false));
+        File.Move(temporaryPath, commandPath, true);
+
+        var deadline = DateTime.UtcNow + (timeout ?? TimeSpan.FromSeconds(4));
+        while (DateTime.UtcNow < deadline)
+        {
+            if (File.Exists(responsePath))
+            {
+                var responseJson = await File.ReadAllTextAsync(responsePath);
+                File.Delete(responsePath);
+                var response = JsonSerializer.Deserialize<FlStudioBridgeReply>(responseJson);
+                return response ?? new FlStudioBridgeReply(id, false, "FL Studio вернула пустой ответ.");
+            }
+            await Task.Delay(100);
+        }
+
+        throw new TimeoutException("FL Studio не ответила. Проверь, что MIDI-скрипт ASTER выбран в MIDI Settings и перезагружен.");
+    }
+
+    private static string GetBridgeRuntimeFolder() =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "ASTER", "FLStudio");
+
     public Process? Launch(FlStudioInstallation installation)
     {
         if (!File.Exists(installation.ExecutablePath))
@@ -174,14 +213,100 @@ public sealed class FlStudioConnectorService
 
     private const string BridgeScript = """
 # name=ASTER AI Music Bridge
-# ASTER first-stage integration script.
-# After installing this file, select "ASTER AI Music Bridge (user)"
-# in FL Studio: Options > MIDI settings > Controller type.
+# url=https://www.image-line.com/fl-studio-learning/fl-studio-online-manual/html/midi_scripting.htm
+# ASTER local command bridge. Commands are read only from the user's LocalAppData folder.
+
+import os
+import json
+import traceback
+import transport
+import ui
+import channels
+import patterns
+import midi
+
+_bridge_folder = os.path.join(os.environ.get("LOCALAPPDATA", os.path.expanduser("~")), "ASTER", "FLStudio")
+_command_file = os.path.join(_bridge_folder, "command.json")
+
+def _reply(request_id, ok, message):
+    try:
+        if not os.path.isdir(_bridge_folder):
+            os.makedirs(_bridge_folder)
+        target = os.path.join(_bridge_folder, "response_" + str(request_id) + ".json")
+        temporary = target + ".tmp"
+        with open(temporary, "w") as stream:
+            json.dump({"id": request_id, "ok": bool(ok), "message": str(message)}, stream)
+        os.replace(temporary, target)
+    except Exception as error:
+        print("ASTER bridge response error: " + str(error))
+
+def _process_command():
+    if not os.path.isfile(_command_file):
+        return
+    try:
+        with open(_command_file, "r") as stream:
+            request = json.load(stream)
+        os.remove(_command_file)
+    except Exception:
+        return
+
+    request_id = request.get("id", "unknown")
+    command = request.get("command", "")
+    args = request.get("args", {})
+    try:
+        if command == "ping":
+            result = "Связь с FL Studio установлена. Версия: " + str(ui.getVersion())
+        elif command == "play":
+            transport.start()
+            result = "Воспроизведение запущено."
+        elif command == "stop":
+            transport.stop()
+            result = "Воспроизведение остановлено."
+        elif command == "show_playlist":
+            ui.showWindow(midi.widPlaylist)
+            result = "Открыт Playlist."
+        elif command == "show_channel_rack":
+            ui.showWindow(midi.widChannelRack)
+            result = "Открыт Channel Rack."
+        elif command == "rename_channel":
+            index = int(args.get("index", 0))
+            name = str(args.get("name", ""))
+            if index < 0 or index >= channels.channelCount(1) or not name:
+                raise ValueError("Неверный номер канала или пустое имя.")
+            channels.setChannelName(index, name, True)
+            result = "Канал " + str(index + 1) + " переименован в " + name + "."
+        elif command == "mute_channel":
+            index = int(args.get("index", 0))
+            muted = bool(args.get("muted", True))
+            if index < 0 or index >= channels.channelCount(1):
+                raise ValueError("Канал с таким номером не найден.")
+            channels.muteChannel(index, 1 if muted else 0, True)
+            result = ("Канал заглушён." if muted else "Звук канала включён.")
+        elif command == "rename_pattern":
+            index = int(args.get("index", 0))
+            name = str(args.get("name", ""))
+            if index < 0 or index >= patterns.patternCount() or not name:
+                raise ValueError("Неверный номер паттерна или пустое имя.")
+            patterns.setPatternName(index, name)
+            result = "Паттерн переименован в " + name + "."
+        else:
+            raise ValueError("Неизвестная команда ASTER: " + str(command))
+        _reply(request_id, True, result)
+    except Exception as error:
+        _reply(request_id, False, str(error))
+        print("ASTER command error: " + traceback.format_exc())
 
 def OnInit():
+    if not os.path.isdir(_bridge_folder):
+        os.makedirs(_bridge_folder)
     print("ASTER FL Studio Bridge: init ok")
+
+def OnIdle():
+    _process_command()
 
 def OnDeInit():
     print("ASTER FL Studio Bridge: stopped")
 """;
 }
+
+public sealed record FlStudioBridgeReply(string Id, bool Ok, string Message);
