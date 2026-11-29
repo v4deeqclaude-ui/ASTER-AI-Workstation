@@ -395,10 +395,6 @@ public partial class ChatWindow : UserControl
                 {
                     WorkspaceActivityLog.Write("ADAPTIVE_LEARNING", "Адаптивное обучение пропущено; обычный чат продолжен: " + adaptiveError.Message);
                 }
-                catch (Exception curatorError)
-                {
-                    WorkspaceActivityLog.Write("MEMORY", "Умный отбор памяти пропущен; обычный чат продолжен: " + curatorError.Message);
-                }
             }
             StatusText.Text = $"Ответ получен: {providerDescription}. История раздела сохранена.";
             WorkspaceActivityLog.Write("CHAT", $"Получен ответ через {providerDescription} в разделе «{_sectionTitle}».");
