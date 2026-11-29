@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.IO;
 using System.Net.Http;
@@ -10,6 +11,12 @@ namespace ASTER.Workstation.App;
 internal static class McpRuntimeService
 {
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromMinutes(3) };
+    private static readonly ConcurrentDictionary<string, ToolCatalogCacheEntry> ToolCatalogCache = new(StringComparer.Ordinal);
+    private static readonly SemaphoreSlim ToolCatalogRefreshGate = new(1, 1);
+    private static readonly TimeSpan ToolCatalogCacheLifetime = TimeSpan.FromMinutes(2);
+    private const int MaxCachedToolCatalogs = 128;
+
+    private sealed record ToolCatalogCacheEntry(DateTime ExpiresUtc, IReadOnlyList<JsonObject> Tools);
 
     public static async Task<string> SendWithToolsAsync(
         string endpoint,
@@ -154,6 +161,36 @@ internal static class McpRuntimeService
     private static async Task<IReadOnlyList<JsonObject>> ListToolsAsync(
         McpServerEntry server, McpHttpSessionPool httpSessions, CancellationToken cancellationToken)
     {
+        var cacheKey = BuildToolCatalogCacheKey(server);
+        if (ToolCatalogCache.TryGetValue(cacheKey, out var cached) && cached.ExpiresUtc > DateTime.UtcNow)
+            return CloneTools(cached.Tools);
+
+        await ToolCatalogRefreshGate.WaitAsync(cancellationToken);
+        try
+        {
+            if (ToolCatalogCache.TryGetValue(cacheKey, out cached) && cached.ExpiresUtc > DateTime.UtcNow)
+                return CloneTools(cached.Tools);
+
+            var tools = await FetchToolsUncachedAsync(server, httpSessions, cancellationToken);
+            if (ToolCatalogCache.Count >= MaxCachedToolCatalogs)
+            {
+                foreach (var key in ToolCatalogCache.Where(x => x.Value.ExpiresUtc <= DateTime.UtcNow).Select(x => x.Key).ToArray())
+                    ToolCatalogCache.TryRemove(key, out _);
+                if (ToolCatalogCache.Count >= MaxCachedToolCatalogs)
+                    ToolCatalogCache.Clear();
+            }
+            ToolCatalogCache[cacheKey] = new ToolCatalogCacheEntry(DateTime.UtcNow.Add(ToolCatalogCacheLifetime), CloneTools(tools));
+            return CloneTools(tools);
+        }
+        finally
+        {
+            ToolCatalogRefreshGate.Release();
+        }
+    }
+
+    private static async Task<IReadOnlyList<JsonObject>> FetchToolsUncachedAsync(
+        McpServerEntry server, McpHttpSessionPool httpSessions, CancellationToken cancellationToken)
+    {
         if (string.Equals(server.TransportType, "streamable-http", StringComparison.OrdinalIgnoreCase))
         {
             var http = await httpSessions.GetOrCreateAsync(server, cancellationToken);
@@ -166,6 +203,13 @@ internal static class McpRuntimeService
         var list = result["tools"] as JsonArray ?? new JsonArray();
         return list.OfType<JsonObject>().Select(x => (JsonObject)x.DeepClone()).ToList();
     }
+
+    private static IReadOnlyList<JsonObject> CloneTools(IEnumerable<JsonObject> tools) =>
+        tools.Select(tool => (JsonObject)tool.DeepClone()).ToArray();
+
+    private static string BuildToolCatalogCacheKey(McpServerEntry server) =>
+        string.Join("|", server.Name ?? "", server.Endpoint ?? "", server.TransportType ?? "",
+            server.Command ?? "", server.Arguments ?? "");
 
     private static async Task<string> CallToolAsync(
         McpServerEntry server, string toolName, JsonObject arguments,
@@ -227,20 +271,18 @@ internal static class McpRuntimeService
         }
 
         return availableTools
-            .Select(item =>
+            .Select(item => new
             {
-                var searchable = string.Join(" ",
+                Item = item,
+                Score = AsterToolRelevance.Score(
+                    request,
                     item.Tool["name"]?.GetValue<string>() ?? "",
                     item.Tool["description"]?.GetValue<string>() ?? "",
-                    item.Tool["inputSchema"]?.ToJsonString() ?? "").ToLowerInvariant();
-                var exact = terms.Count(term => searchable.Contains(term, StringComparison.OrdinalIgnoreCase));
-                var related = expanded.Count(term =>
-                    !terms.Contains(term, StringComparer.OrdinalIgnoreCase) &&
-                    searchable.Contains(term, StringComparison.OrdinalIgnoreCase));
-                return new { Item = item, Score = exact * 2.0 + related };
+                    item.Tool["inputSchema"]?.ToJsonString() ?? "")
             })
-            .Where(x => x.Score >= 1.0)
+            .Where(x => x.Score > 0)
             .OrderByDescending(x => x.Score)
+            .ThenBy(x => x.Item.Tool["name"]?.GetValue<string>(), StringComparer.OrdinalIgnoreCase)
             .Take(8)
             .Select(x => x.Item)
             .ToList();
