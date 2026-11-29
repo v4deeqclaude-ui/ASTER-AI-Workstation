@@ -48,11 +48,11 @@ public static class AsterAdaptiveLearningService
 
         var markerIndex = normalized.IndexOf(marker, StringComparison.OrdinalIgnoreCase);
         var instruction = marker == "каждый раз"
-            ? normalized
+            ? ExtractSentence(normalized, markerIndex)
             : normalized[(markerIndex + marker.Length)..].Trim()
-            .TrimStart(':', ',', ';', '-', '—', ' ')
-            .Trim()
-            .TrimEnd('.', '!', ';');
+                .TrimStart(':', ',', ';', '-', '—', ' ')
+                .Trim()
+                .TrimEnd('.', '!', ';');
 
         if (instruction.Length is < 8 or > 500)
             return null;
@@ -69,6 +69,15 @@ public static class AsterAdaptiveLearningService
             : "Постоянное правило пользователя: " + char.ToLowerInvariant(instruction[0]) + instruction[1..] + ".";
 
         return new AsterAdaptiveRuleCandidate(rule, normalized, 0.96);
+    }
+
+    private static string ExtractSentence(string message, int markerIndex)
+    {
+        var separators = new[] { '.', '!', '?', ';' };
+        var start = message.LastIndexOfAny(separators, Math.Max(0, markerIndex - 1)) + 1;
+        var end = message.IndexOfAny(separators, markerIndex);
+        if (end < 0) end = message.Length;
+        return message[start..end].Trim().TrimEnd('.', '!', ';');
     }
 
     public static async Task<int> LearnFromMessageAsync(
