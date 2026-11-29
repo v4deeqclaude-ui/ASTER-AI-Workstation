@@ -72,6 +72,15 @@ public partial class ChatWindow : UserControl
             loadedCount++;
         }
         WorkspaceActivityLog.Write("CHAT", $"Загружена история раздела «{_sectionTitle}»: {loadedCount} сообщений.");
+        try
+        {
+            var latestTask = await AsterTaskExecutionService.GetLatestAsync(_database, _workspaceKey);
+            TaskProgressText.Text = latestTask is null ? "" : AsterTaskExecutionService.FormatProgress(latestTask);
+        }
+        catch (Exception taskError)
+        {
+            WorkspaceActivityLog.Write("TASK_ENGINE", "Не удалось загрузить состояние последней задачи: " + taskError.Message);
+        }
         ScrollToEnd();
     }
 
@@ -311,10 +320,38 @@ public partial class ChatWindow : UserControl
             if (memories.Count > 0)
                 await AsterMemoryService.MarkUsedAsync(_database, memories.Select(x => x.Id));
 
+            var taskAnalysis = AsterReasoningService.Analyze(_workspaceKey, text, priorUserMessage);
+            long? activeTaskId = null;
+            if (taskAnalysis.RequiresPlan || taskAnalysis.RequiresVerification || taskAnalysis.RequiresApproval)
+            {
+                try
+                {
+                    activeTaskId = await AsterTaskExecutionService.StartAsync(_database, _workspaceKey, taskAnalysis.Goal);
+                    TaskProgressText.Text = $"Задача #{activeTaskId}: формируется план…";
+                }
+                catch (Exception taskError)
+                {
+                    WorkspaceActivityLog.Write("TASK_ENGINE", "Не удалось создать запись задачи; обычный чат продолжен: " + taskError.Message);
+                }
+            }
+
             if (_workspaceKey == "MUSIC" && TryExecuteMusicCommand(text, out var directResponse))
             {
                 AddMessage("assistant", directResponse);
                 await SaveMessageAsync("assistant", directResponse);
+                if (activeTaskId is long musicTaskId)
+                {
+                    await AsterTaskExecutionService.SavePlanAsync(
+                        _database, musicTaskId,
+                        AsterTaskExecutionService.ExtractPlanSteps(directResponse, taskAnalysis.Goal));
+                    await AsterTaskExecutionService.RecordActionAsync(
+                        _database, musicTaskId,
+                        new AsterTaskActionEvent("FL Studio", "UNVERIFIED",
+                            "Команда отправлена в FL Studio; изменение в самой программе ещё не подтверждено."));
+                    await AsterTaskExecutionService.FinalizeResponseAsync(_database, musicTaskId, requiresVerification: true);
+                    var snapshot = await AsterTaskExecutionService.GetLatestAsync(_database, _workspaceKey);
+                    if (snapshot is not null) TaskProgressText.Text = AsterTaskExecutionService.FormatProgress(snapshot);
+                }
                 StatusText.Text = "Команда ASTER передана в музыкальную мастерскую FL Studio.";
                 WorkspaceActivityLog.Write("FL_STUDIO", "Обработана прямая команда из музыкального чата.");
                 return;
@@ -349,7 +386,15 @@ public partial class ChatWindow : UserControl
                             $"ASTER хочет выполнить внешний инструмент:\n\n{toolName}\n\nПараметры:\n{arguments}\n\nРазрешить выполнение?",
                             "Подтверждение MCP-действия",
                             MessageBoxButton.YesNo,
-                            MessageBoxImage.Warning) == MessageBoxResult.Yes).Task);
+                            MessageBoxImage.Warning) == MessageBoxResult.Yes).Task,
+                    onActionEvent: async actionEvent =>
+                    {
+                        if (activeTaskId is not long taskId) return;
+                        await AsterTaskExecutionService.RecordActionAsync(_database, taskId, actionEvent);
+                        var snapshot = await AsterTaskExecutionService.GetLatestAsync(_database, _workspaceKey);
+                        if (snapshot is not null)
+                            await Dispatcher.InvokeAsync(() => TaskProgressText.Text = AsterTaskExecutionService.FormatProgress(snapshot));
+                    });
                 providerDescription = $"MCP + {settings.OllamaModel}";
             }
             else
@@ -366,6 +411,17 @@ public partial class ChatWindow : UserControl
 
             AddMessage("assistant", answer);
             await SaveMessageAsync("assistant", answer);
+
+            if (activeTaskId is long completedTaskId)
+            {
+                await AsterTaskExecutionService.SavePlanAsync(
+                    _database, completedTaskId,
+                    AsterTaskExecutionService.ExtractPlanSteps(answer, taskAnalysis.Goal));
+                await AsterTaskExecutionService.FinalizeResponseAsync(
+                    _database, completedTaskId, taskAnalysis.RequiresVerification);
+                var snapshot = await AsterTaskExecutionService.GetLatestAsync(_database, _workspaceKey);
+                if (snapshot is not null) TaskProgressText.Text = AsterTaskExecutionService.FormatProgress(snapshot);
+            }
 
             if (text.Length >= 24)
             {
@@ -401,6 +457,19 @@ public partial class ChatWindow : UserControl
         }
         catch (Exception ex)
         {
+            if (activeTaskId is long failedTaskId)
+            {
+                try
+                {
+                    await AsterTaskExecutionService.MarkFailedAsync(_database, failedTaskId, ex.Message);
+                    var snapshot = await AsterTaskExecutionService.GetLatestAsync(_database, _workspaceKey);
+                    if (snapshot is not null) TaskProgressText.Text = AsterTaskExecutionService.FormatProgress(snapshot);
+                }
+                catch (Exception taskError)
+                {
+                    WorkspaceActivityLog.Write("TASK_ENGINE", "Не удалось обновить состояние задачи после ошибки: " + taskError.Message);
+                }
+            }
             StatusText.Text = "Не удалось получить ответ от выбранной модели.";
             AddMessage("system", "Ошибка: " + ex.Message);
             WorkspaceActivityLog.Write("ERROR", "Ошибка локального AI-запроса: " + ex.Message);
