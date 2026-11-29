@@ -30,14 +30,28 @@ public partial class ChatWindow : UserControl
         SqliteDatabase database,
         string workspaceKey = "CHAT",
         string sectionTitle = "ИИ-чат",
-        string systemPrompt = "")
+        string systemPrompt = "",
+        bool showCloseButton = true)
     {
         InitializeComponent();
         _database = database;
         _workspaceKey = workspaceKey;
         _sectionTitle = sectionTitle;
         _systemPrompt = systemPrompt;
-        CloseWorkspaceButton.Visibility = workspaceKey == "HOME" ? Visibility.Collapsed : Visibility.Visible;
+        CloseWorkspaceButton.Visibility = showCloseButton && workspaceKey != "HOME" ? Visibility.Visible : Visibility.Collapsed;
+        if (workspaceKey == "MUSIC")
+        {
+            QuickActionAnalyze.Content = "♧\nАнализ трека";
+            QuickActionAnalyze.Tag = "Помоги проанализировать мой музыкальный замысел или текущий трек. Составь понятный план.";
+            QuickActionCreate.Content = "⚒\nСоздать трек";
+            QuickActionCreate.Tag = "Помоги создать новый трек с нуля. Предложи жанр, BPM, тональность и структуру.";
+            QuickActionArrange.Content = "◇\nАранжировка";
+            QuickActionArrange.Tag = "Составь подробную аранжировку трека по тактам: вступление, куплет, припев, переходы и финал.";
+            QuickActionSound.Content = "✧\nЗвук и микс";
+            QuickActionSound.Tag = "Предложи звучание, инструменты, эффекты и настройки микса для моего трека.";
+            QuickActionExport.Content = "⌘\nЭкспорт";
+            QuickActionExport.Tag = "Помоги подготовить проект FL Studio к экспорту: настройки качества, формат и проверка перед рендером.";
+        }
         MessagesList.ItemsSource = _messages;
         Loaded += async (_, _) => await LoadMessagesAsync();
     }
