@@ -4,6 +4,7 @@ namespace ASTER.Workstation.App;
 
 public sealed record AsterReasoningAnalysis(
     string Goal,
+    string ResolvedGoal,
     IReadOnlyList<string> Constraints,
     bool RequiresPlan,
     bool RequiresVerification,
@@ -90,11 +91,12 @@ public static class AsterReasoningService
     {
         var current = (userMessage ?? "").Trim();
         var isFollowUp = AsterIntentAnalyzer.IsContextualFollowUp(current, priorUserMessage);
-        var goal = isFollowUp
-            ? priorUserMessage!.Trim() + "\nУточнение пользователя: " + current
+        var goal = isFollowUp ? priorUserMessage!.Trim() : current;
+        var resolvedGoal = isFollowUp
+            ? goal + "\nУточнение пользователя: " + current
             : current;
         var intent = AsterIntentAnalyzer.Analyze(current, priorUserMessage);
-        var constraints = ExtractConstraints(goal);
+        var constraints = ExtractConstraints(resolvedGoal);
         var taskGuidance = AsterTaskPlanner.BuildGuidance(workspaceKey, current, priorUserMessage);
         var isInformational = IsInformationalRequest(goal);
         var requiresPlan = !isInformational && (intent.IsMultiStep ||
@@ -103,24 +105,25 @@ public static class AsterReasoningService
             intent.Kind is AsterIntentKind.Create or AsterIntentKind.Modify or
                 AsterIntentKind.Execute or AsterIntentKind.Troubleshoot or AsterIntentKind.Compare or AsterIntentKind.Plan;
 
-        var riskText = RemoveNegatedRiskPhrases(goal);
+        var riskText = RemoveNegatedRiskPhrases(resolvedGoal);
         var requiresApproval = !isInformational && ApprovalMarkers.Any(marker =>
             riskText.Contains(marker, StringComparison.OrdinalIgnoreCase));
         var hasAction = !isInformational && (requiresApproval || ActionMarkers.Any(marker =>
-            goal.Contains(marker, StringComparison.OrdinalIgnoreCase)) ||
+            resolvedGoal.Contains(marker, StringComparison.OrdinalIgnoreCase)) ||
             intent.Kind is AsterIntentKind.Create or AsterIntentKind.Modify or
                 AsterIntentKind.Execute or AsterIntentKind.Troubleshoot);
         var riskLevel = requiresApproval ? "HIGH" : hasAction ? "MEDIUM" : "LOW";
 
-        var dependencies = ExtractDependencies(goal);
-        var conflicts = DetectConflicts(goal);
-        var missingInformation = DetectMissingInformation(goal, requiresApproval);
+        var dependencies = ExtractDependencies(resolvedGoal);
+        var conflicts = DetectConflicts(resolvedGoal);
+        var missingInformation = DetectMissingInformation(resolvedGoal, requiresApproval);
         var verificationChecklist = BuildVerificationChecklist(
             requiresPlan, requiresVerification, requiresApproval, constraints.Count > 0);
         var requiresClarification = conflicts.Count > 0 || missingInformation.Count > 0;
 
         return new AsterReasoningAnalysis(
             goal,
+            resolvedGoal,
             constraints,
             requiresPlan,
             requiresVerification,
