@@ -748,12 +748,11 @@ public partial class ChatWindow : UserControl
         try
         {
             var servers = JsonSerializer.Deserialize<List<McpServerEntry>>(File.ReadAllText(path)) ?? new();
-            if (string.IsNullOrWhiteSpace(requiredNameToken)) return servers;
-            var filtered = servers.Where(server =>
-                server.Name.Contains(requiredNameToken, StringComparison.OrdinalIgnoreCase)).ToList();
-            WorkspaceActivityLog.Write("MCP",
-                $"Workspace filter '{requiredNameToken}' selected {filtered.Count} of {servers.Count} configured servers.");
-            return filtered;
+            var filtered = McpServerSelection.FilterByName(servers, requiredNameToken);
+            if (!string.IsNullOrWhiteSpace(requiredNameToken))
+                WorkspaceActivityLog.Write("MCP",
+                    $"Workspace filter '{requiredNameToken}' selected {filtered.Count} of {servers.Count} configured servers.");
+            return filtered.ToList();
         }
         catch (Exception ex)
         {
