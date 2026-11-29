@@ -107,9 +107,7 @@ public static class AsterIntentAnalyzer
         var current = (message ?? "").Trim();
         var isFollowUp = IsContextualFollowUp(current, priorUserMessage);
         var hasPrior = isFollowUp && !string.IsNullOrWhiteSpace(priorUserMessage);
-        var effective = hasPrior
-            ? priorUserMessage!.Trim() + "\nУточнение пользователя: " + current
-            : current;
+        var effective = hasPrior ? priorUserMessage!.Trim() : current;
         var lower = effective.ToLowerInvariant();
 
         bool HasAny(IEnumerable<string> markers) =>
