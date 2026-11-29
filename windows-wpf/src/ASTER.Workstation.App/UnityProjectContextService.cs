@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace ASTER.Workstation.App;
 
@@ -68,6 +69,7 @@ public static class UnityProjectContextService
             {
                 var content = ReadBounded(script, Math.Min(5000, remainingBudget));
                 if (string.IsNullOrWhiteSpace(content)) continue;
+                content = RedactSensitiveValues(content);
                 var relative = Path.GetRelativePath(root, script);
                 var block = "\n--- " + relative + " ---\n" + content + "\n";
                 if (block.Length > remainingBudget) block = block[..remainingBudget];
@@ -158,6 +160,15 @@ public static class UnityProjectContextService
         var value = new string(buffer, 0, read);
         if (reader.Peek() >= 0) value += "\n[Содержимое сокращено]";
         return value;
+    }
+
+    private static string RedactSensitiveValues(string content)
+    {
+        var redacted = Regex.Replace(
+            content,
+            @"(?i)\b(api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|password|passwd|secret)\b(\s*[:=]\s*)[""'][^""'\r\n]{4,}[""']",
+            "$1$2\"[REDACTED]\"");
+        return Regex.Replace(redacted, @"(?i)\bBearer\s+[A-Za-z0-9._~+/-]+=*", "Bearer [REDACTED]");
     }
 
     private static string OneLine(string value) =>
