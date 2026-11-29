@@ -30,6 +30,7 @@ public static class OllamaEmbeddingClient
             Content = new StringContent(payload, Encoding.UTF8, "application/json")
         };
 
+        using var modelSlot = await AsterResourceIntelligenceService.AcquireModelSlotAsync(cancellationToken);
         using var response = await Http.SendAsync(request, cancellationToken);
         var body = await response.Content.ReadAsStringAsync(cancellationToken);
         if (!response.IsSuccessStatusCode)
