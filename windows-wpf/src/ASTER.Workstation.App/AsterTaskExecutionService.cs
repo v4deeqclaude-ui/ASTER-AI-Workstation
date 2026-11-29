@@ -96,27 +96,40 @@ public static class AsterTaskExecutionService
         await using var connection = database.CreateConnection();
         await connection.OpenAsync(cancellationToken);
         using var transaction = connection.BeginTransaction();
-        await using (var delete = connection.CreateCommand())
-        {
-            delete.Transaction = transaction;
-            delete.CommandText = "DELETE FROM AsterTaskSteps WHERE TaskId = $taskId;";
-            delete.Parameters.AddWithValue("$taskId", taskId);
-            await delete.ExecuteNonQueryAsync(cancellationToken);
-        }
-
         for (var index = 0; index < normalized.Length; index++)
         {
             await using var insert = connection.CreateCommand();
             insert.Transaction = transaction;
             insert.CommandText = """
                 INSERT INTO AsterTaskSteps (TaskId, Position, Title, Status, CreatedUtc, UpdatedUtc)
-                VALUES ($taskId, $position, $title, 'Pending', $now, $now);
+                VALUES ($taskId, $position, $title, 'Pending', $now, $now)
+                ON CONFLICT(TaskId, Position) DO UPDATE SET
+                    Title = excluded.Title,
+                    Status = CASE WHEN AsterTaskSteps.Title = excluded.Title
+                        THEN AsterTaskSteps.Status ELSE 'Pending' END,
+                    Result = CASE WHEN AsterTaskSteps.Title = excluded.Title
+                        THEN AsterTaskSteps.Result ELSE NULL END,
+                    UpdatedUtc = excluded.UpdatedUtc;
                 """;
             insert.Parameters.AddWithValue("$taskId", taskId);
             insert.Parameters.AddWithValue("$position", index + 1);
             insert.Parameters.AddWithValue("$title", normalized[index]);
             insert.Parameters.AddWithValue("$now", DateTime.UtcNow.ToString("O"));
             await insert.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        await using (var skipRemoved = connection.CreateCommand())
+        {
+            skipRemoved.Transaction = transaction;
+            skipRemoved.CommandText = """
+                UPDATE AsterTaskSteps
+                SET Status = 'Skipped', Result = 'Этап исключён из обновлённого плана.', UpdatedUtc = $now
+                WHERE TaskId = $taskId AND Position > $lastPosition AND Status = 'Pending';
+                """;
+            skipRemoved.Parameters.AddWithValue("$taskId", taskId);
+            skipRemoved.Parameters.AddWithValue("$lastPosition", normalized.Length);
+            skipRemoved.Parameters.AddWithValue("$now", DateTime.UtcNow.ToString("O"));
+            await skipRemoved.ExecuteNonQueryAsync(cancellationToken);
         }
 
         await using (var update = connection.CreateCommand())
