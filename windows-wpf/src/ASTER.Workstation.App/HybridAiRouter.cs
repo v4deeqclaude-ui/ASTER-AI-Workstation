@@ -31,7 +31,7 @@ public static class HybridAiRouter
                     cloudApiKey!, settings.CloudModel, history, settings.CloudProxy, cancellationToken);
                 return new HybridAiResponse(answer, "Облачный ИИ", settings.CloudModel, false);
             }
-            catch when (settings.FallbackToLocal)
+            catch when (settings.FallbackToLocal && !cancellationToken.IsCancellationRequested)
             {
                 var localAnswer = await OllamaChatClient.SendAsync(
                     settings.OllamaEndpoint, settings.OllamaModel, history, cancellationToken);
@@ -45,7 +45,7 @@ public static class HybridAiRouter
                 settings.OllamaEndpoint, settings.OllamaModel, history, cancellationToken);
             return new HybridAiResponse(answer, "Локальный ИИ", settings.OllamaModel, false);
         }
-        catch when (hasCloud && settings.FallbackToCloud)
+        catch when (hasCloud && settings.FallbackToCloud && !cancellationToken.IsCancellationRequested)
         {
             var answer = await OpenAiResponsesClient.SendAsync(
                 cloudApiKey!, settings.CloudModel, history, settings.CloudProxy, cancellationToken);
