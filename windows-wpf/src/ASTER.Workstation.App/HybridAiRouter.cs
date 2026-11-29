@@ -71,6 +71,6 @@ public static class HybridAiRouter
         };
 
         var normalized = text.ToLowerInvariant();
-        return indicators.Any(normalized.Contains);
+        return indicators.Any(indicator => normalized.Contains(indicator, StringComparison.Ordinal));
     }
 }
