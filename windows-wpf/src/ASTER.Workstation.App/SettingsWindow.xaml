@@ -52,7 +52,7 @@
                     <Button x:Name="CheckConnectButton" Content="Проверить" Click="CheckConnect_Click" Padding="13,7" Margin="0,0,8,0"/>
                     <Button x:Name="StopConnectButton" Content="Остановить" Click="StopConnect_Click" Padding="13,7"/>
                 </WrapPanel>
-                <TextBlock Text="Вход открывается в браузере, а после подтверждения GitHub автоматически возвращает в ASTER. Для работы с репозиториями также понадобится установить GitHub App и выдать ей нужные разрешения."
+                <TextBlock Text="Вход открывается в браузере, а после подтверждения GitHub автоматически возвращает в ASTER. Для работы с репозиториями также понадобится установить GitHub App и выдать ей нужные разрешения. В настройках GitHub App добавь Callback URL: http://127.0.0.1:17844/github/callback"
                            TextWrapping="Wrap" FontSize="10" Foreground="{StaticResource MutedBrush}" Margin="0,10,0,0"/>
                 <Border Background="#0D1B29" BorderBrush="#24516A" BorderThickness="1" CornerRadius="10" Padding="12" Margin="0,12,0,0">
                     <StackPanel>
