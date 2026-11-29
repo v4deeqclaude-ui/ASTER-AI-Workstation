@@ -184,4 +184,102 @@ public sealed class AsterMemoryIntelligenceTests
 
         Assert.Empty(accepted);
     }
+
+    [Fact]
+    public void AdaptiveLearning_PreservesNegativePreferencePolarity()
+    {
+        var candidate = AsterAdaptiveLearningService.TryBuildCandidate(
+            "В дальнейшем мне не нравится, когда ответы слишком длинные.");
+
+        Assert.NotNull(candidate);
+        Assert.Contains("не нравится", candidate!.Rule, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("слишком длинные", candidate.Rule, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void AdaptiveLearning_PreservesDislikeAsNegativePreference()
+    {
+        var candidate = AsterAdaptiveLearningService.TryBuildCandidate(
+            "Впредь я не люблю, когда ASTER задаёт лишние вопросы.");
+
+        Assert.NotNull(candidate);
+        Assert.Contains("не любит", candidate!.Rule, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Theory]
+    [InlineData("Не всегда используй длинные объяснения в ответах ASTER.")]
+    [InlineData("Я не предпочитаю такой формат ответов ASTER в будущем.")]
+    public void AdaptiveLearning_RejectsNegatedDurableMarkers(string message)
+    {
+        Assert.Null(AsterAdaptiveLearningService.TryBuildCandidate(message));
+    }
+
+
+    [Fact]
+    public void AdaptiveLearning_FindsOppositePreferenceOnSameTopicForSuperseding()
+    {
+        var existing = new[]
+        {
+            new AsterMemoryEntry
+            {
+                Id = 42,
+                Category = "Адаптивные правила",
+                Fact = "Устойчивое предпочтение пользователя: длинные ответы.",
+                SourceExcerpt = "Мне не нравится, когда ответы слишком длинные.",
+                SourceWorkspace = "CHAT",
+                Status = "active"
+            }
+        };
+        var candidate = AsterAdaptiveLearningService.TryBuildCandidate(
+            "Мне нравится, когда ответы слишком длинные.");
+
+        Assert.NotNull(candidate);
+        Assert.Equal(42L, AsterAdaptiveLearningService.FindSupersededRuleId(
+            candidate!, existing, "CHAT"));
+    }
+
+    [Fact]
+    public void AdaptiveLearning_DoesNotSupersedeSamePolarityPreference()
+    {
+        var existing = new[]
+        {
+            new AsterMemoryEntry
+            {
+                Id = 43,
+                Category = "Адаптивные правила",
+                Fact = "Устойчивое предпочтение пользователя: пользователю не нравится длинные ответы.",
+                SourceExcerpt = "Мне не нравится, когда ответы слишком длинные.",
+                SourceWorkspace = "CHAT",
+                Status = "active"
+            }
+        };
+        var candidate = AsterAdaptiveLearningService.TryBuildCandidate(
+            "Мне не нравится, когда ответы слишком длинные.");
+
+        Assert.NotNull(candidate);
+        Assert.Null(AsterAdaptiveLearningService.FindSupersededRuleId(
+            candidate!, existing, "CHAT"));
+    }
+
+
+    [Theory]
+    [InlineData("Мне нравится эта песня из фильма, она очень красивая.")]
+    [InlineData("Мне не нравится этот вариант кнопки, он слишком тёмный.")]
+    [InlineData("Я предпочитаю эту песню из фильма, она очень красивая.")]
+    public void AdaptiveLearning_DoesNotPromoteOneOffOpinionsToDurablePreferences(string message)
+    {
+        Assert.Null(AsterAdaptiveLearningService.TryBuildCandidate(message));
+    }
+
+    [Fact]
+    public void AdaptiveLearning_AcceptsGeneralizedCommunicationPreference()
+    {
+        var candidate = AsterAdaptiveLearningService.TryBuildCandidate(
+            "Мне нравится, когда ответы короткие и структурированные.");
+
+        Assert.NotNull(candidate);
+        Assert.Contains("нравится", candidate!.Rule, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("короткие", candidate.Rule, StringComparison.OrdinalIgnoreCase);
+    }
+
 }
