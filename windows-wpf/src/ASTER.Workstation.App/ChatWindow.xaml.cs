@@ -235,9 +235,20 @@ public partial class ChatWindow : UserControl
         try
         {
             var history = await ReadRecentMessagesAsync(24);
-            var memories = await AsterMemoryService.SearchAsync(_database, text, 6, _workspaceKey);
+            var userTurns = history
+                .Where(x => string.Equals(x.Role, "user", StringComparison.OrdinalIgnoreCase))
+                .Select(x => x.Content)
+                .ToList();
+            var priorUserMessage = userTurns.Count > 1
+                ? userTurns.Take(userTurns.Count - 1)
+                    .LastOrDefault(x => Regex.Matches(x, @"[\\p{L}\\p{N}]{2,}").Count >= 4)
+                : null;
+            // Put the latest request first so the memory search budget prioritizes the current intent,
+            // while still retaining earlier turns for short follow-ups such as "continue" or "do it".
+            var memoryQuery = string.Join(" ", userTurns.TakeLast(4).Reverse());
+            var memories = await AsterMemoryService.SearchAsync(_database, memoryQuery, 6, _workspaceKey);
             var intelligencePrompt = AsterIntelligenceService.BuildSystemPrompt(
-                _workspaceKey, _sectionTitle, _systemPrompt, memories, text);
+                _workspaceKey, _sectionTitle, _systemPrompt, memories, text, priorUserMessage);
             history.Insert(0, ("system", intelligencePrompt));
             if (memories.Count > 0)
                 await AsterMemoryService.MarkUsedAsync(_database, memories.Select(x => x.Id));
