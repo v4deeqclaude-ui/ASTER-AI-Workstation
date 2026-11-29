@@ -62,7 +62,7 @@ public static class AsterPerformanceIntelligenceService
         if (isFollowUp || hasActiveTask) return true;
         if (tokenCount >= 4) return true;
 
-        return !string.Equals(workspaceKey, "CHAT", StringComparison.OrdinalIgnoreCase) && tokenCount >= 3;
+        return !string.Equals(workspaceKey, "CHAT", StringComparison.OrdinalIgnoreCase) && tokenCount >= 2;
     }
 
     /// <summary>
