@@ -333,6 +333,16 @@ public partial class ChatWindow : UserControl
                 await AsterMemoryService.MarkUsedAsync(_database, memories.Select(x => x.Id));
 
             var taskAnalysis = AsterReasoningService.Analyze(_workspaceKey, text, priorUserMessageForIntent);
+            if (taskAnalysis.RequiresClarification)
+            {
+                var clarification = AsterReasoningService.BuildClarificationResponse(taskAnalysis);
+                AddMessage("assistant", clarification);
+                await SaveMessageAsync("assistant", clarification);
+                StatusText.Text = "Нужно уточнение перед выполнением задачи.";
+                WorkspaceActivityLog.Write("REASONING", "Выполнение приостановлено: обнаружена неоднозначность или противоречие в запросе.");
+                return;
+            }
+
             if (taskAnalysis.RequiresPlan || taskAnalysis.RequiresVerification || taskAnalysis.RequiresApproval)
             {
                 try
