@@ -228,7 +228,7 @@ public partial class ChatWindow : UserControl
         await SaveMessageAsync("user", promptText);
         _attachments.Clear();
         UpdateAttachmentsLabel();
-        StatusText.Text = $"ASTER обращается к локальной модели {settings.OllamaModel}…";
+        StatusText.Text = "ASTER выбирает подходящий интеллект…";
 
         try
         {
@@ -247,6 +247,7 @@ public partial class ChatWindow : UserControl
 
             var configuredServers = ReadConfiguredMcpServers();
             string answer;
+            string providerDescription;
             if (configuredServers.Any(x => x.Enabled))
             {
                 var serverNames = string.Join("\n", configuredServers.Where(x => x.Enabled).Select(x =>
@@ -274,15 +275,23 @@ public partial class ChatWindow : UserControl
                             "Подтверждение MCP-действия",
                             MessageBoxButton.YesNo,
                             MessageBoxImage.Warning) == MessageBoxResult.Yes).Task);
+                providerDescription = $"MCP + {settings.OllamaModel}";
             }
             else
             {
-                answer = await OllamaChatClient.SendAsync(settings.OllamaEndpoint, settings.OllamaModel, history);
+                var routed = await HybridAiRouter.SendAsync(
+                    settings,
+                    history,
+                    WindowsCredentialStore.ReadApiKey());
+                answer = routed.Answer;
+                providerDescription = $"{routed.Provider} · {routed.Model}";
+                if (routed.UsedFallback)
+                    WorkspaceActivityLog.Write("AI_ROUTER", $"Сработало резервное переключение. Ответ получен через {providerDescription}.");
             }
             AddMessage("assistant", answer);
             await SaveMessageAsync("assistant", answer);
-            StatusText.Text = "Ответ получен от локальной модели. История раздела сохранена.";
-            WorkspaceActivityLog.Write("CHAT", $"Получен ответ Ollama в разделе «{_sectionTitle}».");
+            StatusText.Text = $"Ответ получен: {providerDescription}. История раздела сохранена.";
+            WorkspaceActivityLog.Write("CHAT", $"Получен ответ через {providerDescription} в разделе «{_sectionTitle}».");
         }
         catch (Exception ex)
         {
