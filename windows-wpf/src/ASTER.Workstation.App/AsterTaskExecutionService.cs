@@ -688,8 +688,8 @@ public static class AsterTaskExecutionService
             """;
         update.Parameters.AddWithValue("$taskId", taskId);
         update.Parameters.AddWithValue("$now", DateTime.UtcNow.ToString("O"));
-        await update.ExecuteNonQueryAsync(cancellationToken);
-        return true;
+        var updated = await update.ExecuteNonQueryAsync(cancellationToken);
+        return updated > 0;
     }
 
     public static bool IsExplicitCompletionConfirmation(string? message)
