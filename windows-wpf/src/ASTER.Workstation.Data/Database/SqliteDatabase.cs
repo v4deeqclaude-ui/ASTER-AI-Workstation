@@ -111,12 +111,35 @@ public sealed class SqliteDatabase
                     Status TEXT NOT NULL,
                     Summary TEXT NOT NULL,
                     CreatedUtc TEXT NOT NULL,
+                    StepPosition INTEGER NULL,
                     FOREIGN KEY(TaskId) REFERENCES AsterTaskRuns(Id) ON DELETE CASCADE
                 );
                 CREATE INDEX IF NOT EXISTS IX_AsterTaskActions_TaskId
                     ON AsterTaskActions(TaskId, Id);
                 """;
             await command.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        var hasTaskActionStepPosition = false;
+        await using (var inspectActions = connection.CreateCommand())
+        {
+            inspectActions.CommandText = "PRAGMA table_info(AsterTaskActions);";
+            await using var reader = await inspectActions.ExecuteReaderAsync(cancellationToken);
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                if (string.Equals(reader.GetString(1), "StepPosition", StringComparison.OrdinalIgnoreCase))
+                {
+                    hasTaskActionStepPosition = true;
+                    break;
+                }
+            }
+        }
+
+        if (!hasTaskActionStepPosition)
+        {
+            await using var migrateActions = connection.CreateCommand();
+            migrateActions.CommandText = "ALTER TABLE AsterTaskActions ADD COLUMN StepPosition INTEGER NULL;";
+            await migrateActions.ExecuteNonQueryAsync(cancellationToken);
         }
 
         var hasWorkspaceColumn = false;
