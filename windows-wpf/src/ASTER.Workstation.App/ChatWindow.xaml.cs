@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Diagnostics;
 using System.IO;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -238,6 +239,7 @@ public partial class ChatWindow : UserControl
         }
 
         var settings = AiProviderSettings.Load();
+        var requestTimer = Stopwatch.StartNew();
         _sending = true;
         SendButton.IsEnabled = false;
         MessageInput.IsEnabled = false;
@@ -310,17 +312,26 @@ public partial class ChatWindow : UserControl
                 : conversationContext.MemoryQuery;
             history = AsterConversationContextService.SelectRecentHistory(history);
             float[]? queryEmbedding = null;
-            try
+            var useSemanticMemory = AsterPerformanceIntelligenceService.ShouldUseSemanticMemory(
+                memoryQuery, _workspaceKey, conversationContext.IsFollowUp, resumableTask is not null);
+            var embeddingTimer = Stopwatch.StartNew();
+            if (useSemanticMemory)
             {
-                queryEmbedding = await OllamaEmbeddingClient.GetEmbeddingAsync(
-                    settings.OllamaEndpoint, settings.OllamaEmbeddingModel, memoryQuery);
+                try
+                {
+                    queryEmbedding = await OllamaEmbeddingClient.GetEmbeddingAsync(
+                        settings.OllamaEndpoint, settings.OllamaEmbeddingModel, memoryQuery);
+                }
+                catch (Exception embeddingError)
+                {
+                    WorkspaceActivityLog.Write("MEMORY", "Семантический поиск недоступен; используется обычный поиск: " + embeddingError.Message);
+                }
             }
-            catch (Exception embeddingError)
-            {
-                WorkspaceActivityLog.Write("MEMORY", "Семантический поиск недоступен; используется обычный поиск: " + embeddingError.Message);
-            }
+            WorkspaceActivityLog.Write("PERFORMANCE",
+                $"Семантический поиск памяти: {(useSemanticMemory ? "запрошен" : "пропущен коротким маршрутом")}; {embeddingTimer.ElapsedMilliseconds} мс.");
 
-            if (queryEmbedding is not null)
+            if (queryEmbedding is not null &&
+                AsterPerformanceIntelligenceService.TryBeginEmbeddingBackfill())
             {
                 try
                 {
@@ -333,8 +344,11 @@ public partial class ChatWindow : UserControl
                 }
             }
 
+            var memorySearchTimer = Stopwatch.StartNew();
             var memories = await AsterMemoryService.SearchAsync(
                 _database, memoryQuery, 6, _workspaceKey, queryEmbedding, settings.OllamaEmbeddingModel);
+            WorkspaceActivityLog.Write("PERFORMANCE",
+                $"Поиск памяти: {memorySearchTimer.ElapsedMilliseconds} мс; найдено {memories.Count} записей.");
             var adaptiveRules = await AsterMemoryService.GetByCategoryAsync(
                 _database, "Адаптивные правила", limit: 5);
             memories = memories
@@ -344,6 +358,7 @@ public partial class ChatWindow : UserControl
                 .Take(12)
                 .ToList();
 
+            var promptTimer = Stopwatch.StartNew();
             var activeTaskContext = await AsterTaskExecutionService.BuildResumeContextAsync(_database, _workspaceKey);
             var intelligencePrompt = AsterIntelligenceService.BuildSystemPrompt(
                 _workspaceKey, _sectionTitle, _systemPrompt, memories, text, priorUserMessageForIntent,
@@ -353,6 +368,8 @@ public partial class ChatWindow : UserControl
             var skillContext = AsterSkillRuntime.BuildContext(memoryQuery, _workspaceKey);
             if (!string.IsNullOrWhiteSpace(skillContext))
                 intelligencePrompt += "\n\n" + skillContext;
+            WorkspaceActivityLog.Write("PERFORMANCE",
+                $"Формирование контекста: {promptTimer.ElapsedMilliseconds} мс; {intelligencePrompt.Length} символов.");
             history.Insert(0, ("system", intelligencePrompt));
             if (memories.Count > 0)
                 await AsterMemoryService.MarkUsedAsync(_database, memories.Select(x => x.Id));
@@ -452,6 +469,7 @@ public partial class ChatWindow : UserControl
             var configuredServers = ReadConfiguredMcpServers(_mcpServerNameFilter);
             string answer;
             string providerDescription;
+            var modelTimer = Stopwatch.StartNew();
             if (configuredServers.Any(x => x.Enabled))
             {
                 var serverNames = string.Join("\n", configuredServers.Where(x => x.Enabled).Select(x =>
@@ -512,6 +530,8 @@ public partial class ChatWindow : UserControl
                     history);
                 providerDescription = $"Локальная Qwen · {settings.OllamaModel}";
             }
+            WorkspaceActivityLog.Write("PERFORMANCE",
+                $"Ответ модели и MCP: {modelTimer.ElapsedMilliseconds} мс; маршрут: {providerDescription}.");
             var qualityFindings = AsterResponseQualityGuard.Analyze(answer);
             if (qualityFindings.Count > 0)
             {
@@ -599,6 +619,8 @@ public partial class ChatWindow : UserControl
         }
         finally
         {
+            WorkspaceActivityLog.Write("PERFORMANCE",
+                $"Полный цикл запроса в «{_workspaceKey}»: {requestTimer.ElapsedMilliseconds} мс.");
             _sending = false;
             SendButton.IsEnabled = true;
             MessageInput.IsEnabled = true;
