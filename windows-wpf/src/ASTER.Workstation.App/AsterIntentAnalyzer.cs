@@ -30,7 +30,9 @@ public static class AsterIntentAnalyzer
     private static readonly string[] FollowUpMarkers =
     {
         "да", "давай", "продолжай", "продолжим", "сделай", "делай",
-        "так", "верно", "хорошо", "ок", "ещё", "дальше", "готово"
+        "так", "верно", "хорошо", "ок", "окей", "ещё", "дальше", "готово",
+        "нет", "не надо", "не хочу", "не так", "не то", "не подходит",
+        "именно", "первый", "второй", "третий", "вариант", "раньше", "позже"
     };
 
     private static readonly string[] TroubleshootingMarkers =
@@ -79,9 +81,11 @@ public static class AsterIntentAnalyzer
         if (value.Length == 0 || Regex.Matches(value, @"[\p{L}\p{N}]{2,}").Count > 4)
             return false;
 
+        var normalized = Regex.Replace(value.ToLowerInvariant(), @"[^\p{L}\p{N}\s]", " ");
+        normalized = Regex.Replace(normalized, @"\s+", " ").Trim();
         return FollowUpMarkers.Any(marker =>
-            value.Equals(marker, StringComparison.OrdinalIgnoreCase) ||
-            value.StartsWith(marker + " ", StringComparison.OrdinalIgnoreCase));
+            normalized.Equals(marker, StringComparison.OrdinalIgnoreCase) ||
+            normalized.StartsWith(marker + " ", StringComparison.OrdinalIgnoreCase));
     }
 
     public static AsterIntentAnalysis Analyze(string? message, string? priorUserMessage = null)
