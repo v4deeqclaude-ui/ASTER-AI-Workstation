@@ -296,6 +296,11 @@ def _process_command():
                 raise ValueError("Позиция маркера не может быть отрицательной.")
             arrangement.addAutoTimeMarker(tick, marker_name)
             message = "Маркер аранжировки добавлен: " + marker_name
+        elif action == "add_marker_here":
+            marker_name = str(params.get("name", "ASTER marker"))[:64]
+            tick = int(arrangement.currentTime(0))
+            arrangement.addAutoTimeMarker(tick, marker_name)
+            message = "Маркер аранжировки добавлен в текущей позиции: " + marker_name
         else:
             raise ValueError("Команда ASTER не поддерживается: " + action)
 
