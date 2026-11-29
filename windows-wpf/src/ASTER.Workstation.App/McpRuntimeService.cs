@@ -252,23 +252,7 @@ internal static class McpRuntimeService
                 request = priorRequest + " " + request;
         }
 
-        var terms = System.Text.RegularExpressions.Regex.Matches(request.ToLowerInvariant(), @"[\p{L}\p{N}]{3,}")
-            .Select(x => x.Value)
-            .Where(x => !ToolStopWords.Contains(x))
-            .Distinct()
-            .ToArray();
-        if (terms.Length == 0 || availableTools.Count == 0) return new();
-
-        var expanded = new HashSet<string>(terms, StringComparer.OrdinalIgnoreCase);
-        foreach (var term in terms)
-        {
-            foreach (var pair in ToolAliases)
-            {
-                if (term.Contains(pair.Key, StringComparison.OrdinalIgnoreCase) ||
-                    pair.Key.Contains(term, StringComparison.OrdinalIgnoreCase))
-                    foreach (var alias in pair.Value) expanded.Add(alias);
-            }
-        }
+        if (availableTools.Count == 0) return new();
 
         return availableTools
             .Select(item => new
@@ -287,47 +271,6 @@ internal static class McpRuntimeService
             .Select(x => x.Item)
             .ToList();
     }
-
-    private static readonly HashSet<string> ToolStopWords = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "это", "как", "что", "для", "или", "при", "над", "под", "про", "мне",
-        "меня", "можно", "нужно", "надо", "сделай", "сделать", "пожалуйста",
-        "покажи", "скажи", "помоги", "хочу", "могу", "этот", "эта", "эти",
-        "давай", "продолжай", "продолжим", "дальше", "верно", "хорошо", "ок"
-    };
-
-    private static readonly Dictionary<string, string[]> ToolAliases = new(StringComparer.OrdinalIgnoreCase)
-    {
-        ["останов"] = new[] { "stop", "halt", "transport" },
-        ["запуст"] = new[] { "play", "start", "transport", "run" },
-        ["воспроизвед"] = new[] { "playback", "transport", "play" },
-        ["темп"] = new[] { "tempo", "bpm" },
-        ["громк"] = new[] { "volume", "gain", "level" },
-        ["громкост"] = new[] { "volume", "gain", "level" },
-        ["плагин"] = new[] { "plugin", "instrument", "vst" },
-        ["инструмент"] = new[] { "instrument", "plugin", "vst" },
-        ["миди"] = new[] { "midi", "note", "pattern", "sequence" },
-        ["созда"] = new[] { "create", "add", "new", "insert" },
-        ["добав"] = new[] { "add", "create", "insert" },
-        ["удал"] = new[] { "delete", "remove" },
-        ["список"] = new[] { "list", "get", "enumerate" },
-        ["проект"] = new[] { "project", "workspace", "file" },
-        ["файл"] = new[] { "file", "read", "write" },
-        ["сцен"] = new[] { "scene", "unity", "gameobject" },
-        ["объект"] = new[] { "object", "gameobject", "entity" },
-        ["открой"] = new[] { "open", "launch", "get", "list" },
-        ["сохрани"] = new[] { "save", "write", "export" },
-        ["прочитай"] = new[] { "read", "get", "fetch" },
-        ["проверь"] = new[] { "check", "inspect", "validate", "status" },
-        ["найди"] = new[] { "search", "find", "list" },
-        ["измени"] = new[] { "update", "set", "edit" },
-        ["переключ"] = new[] { "switch", "select", "set" },
-        ["экспорт"] = new[] { "export", "render", "save" },
-        ["импорт"] = new[] { "import", "load" },
-        ["загрузи"] = new[] { "upload", "load", "open" },
-        ["запиши"] = new[] { "write", "save", "record" },
-        ["получи"] = new[] { "get", "fetch", "read" }
-    };
 
     private static bool IsTransientTransportError(Exception exception) =>
         exception is HttpRequestException or TimeoutException or IOException or TaskCanceledException;
