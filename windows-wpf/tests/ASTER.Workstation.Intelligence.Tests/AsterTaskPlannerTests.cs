@@ -656,7 +656,7 @@ public sealed class AsterTaskPlannerTests
     [Fact]
     public void ResponseQualityGuard_AcceptsOnlyCorrectionWithFewerFindings()
     {
-        const string original = "Задача выполнена, но не удалось выполнить проверку.";
+        const string original = "Задача выполнено, но не удалось выполнить проверку.";
         const string corrected = "Проверка не была выполнена, поэтому результат пока не подтверждён.";
 
         Assert.True(AsterResponseQualityGuard.IsImproved(original, corrected));
