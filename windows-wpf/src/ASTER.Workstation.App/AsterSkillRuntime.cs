@@ -168,7 +168,7 @@ public static class AsterSkillRuntime
         foreach (var token in source)
         {
             var normalized = NormalizeToken(token);
-            if (normalized.Length < 3 || StopWords.Contains(normalized)) continue;
+            if ((normalized.Length < 3 && !ConceptAliases.ContainsKey(normalized)) || StopWords.Contains(normalized)) continue;
             result.Add(normalized);
             if (ConceptAliases.TryGetValue(normalized, out var aliases))
                 foreach (var alias in aliases) result.Add(NormalizeToken(alias));
