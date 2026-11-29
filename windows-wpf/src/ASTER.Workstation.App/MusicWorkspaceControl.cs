@@ -8,6 +8,7 @@ namespace ASTER.Workstation.App;
 public sealed class MusicWorkspaceControl : UserControl
 {
     private readonly FlStudioConnectorService _connector = new();
+    private readonly SqliteDatabase _database;
     private readonly TextBlock _status = new();
     private readonly TextBlock _details = new();
     private Button _launchButton = new();
@@ -23,6 +24,7 @@ public sealed class MusicWorkspaceControl : UserControl
 
     public MusicWorkspaceControl(SqliteDatabase database)
     {
+        _database = database;
         Content = BuildView(database);
         Loaded += (_, _) => RefreshStatus();
     }
@@ -180,10 +182,25 @@ public sealed class MusicWorkspaceControl : UserControl
 
     private async Task SendBridgeCommandAsync(string action, object? parameters = null)
     {
+        long? taskId = null;
         try
         {
+            taskId = await AsterTaskExecutionService.StartAsync(_database, "MUSIC", "FL Studio: " + action);
             _details.Text = "Ожидаем ответ FL Studio…";
             var result = await _connector.SendBridgeCommandAsync(action, parameters);
+            var actionStatus = !result.ResponseReceived
+                ? "UNVERIFIED"
+                : result.Succeeded ? "RESPONSE_RECEIVED" : "FAILED";
+            await AsterTaskExecutionService.RecordActionAsync(
+                _database, taskId.Value,
+                new AsterTaskActionEvent("FL Studio", actionStatus,
+                    result.ResponseReceived
+                        ? result.Succeeded ? "FL Studio вернула ответ скрипта; для сложных изменений требуется отдельная проверка."
+                            : "FL Studio сообщила об ошибке выполнения команды."
+                        : "Ответ FL Studio не получен; выполнение не подтверждено."));
+            await AsterTaskExecutionService.SavePlanAsync(
+                _database, taskId.Value, new[] { "Выполнить команду FL Studio: " + action });
+            await AsterTaskExecutionService.FinalizeResponseAsync(_database, taskId.Value, requiresVerification: true);
             _details.Text = !result.ResponseReceived
                 ? "Ответ FL Studio не получен: " + result.Message
                 : !result.Succeeded
@@ -194,6 +211,11 @@ public sealed class MusicWorkspaceControl : UserControl
         }
         catch (Exception ex)
         {
+            if (taskId is long failedTaskId)
+            {
+                try { await AsterTaskExecutionService.MarkFailedAsync(_database, failedTaskId, ex.Message); }
+                catch (Exception taskError) { WorkspaceActivityLog.Write("TASK_ENGINE", "Не удалось записать ошибку FL Studio: " + taskError.Message); }
+            }
             _details.Text = ex.Message;
             MessageBox.Show(Window.GetWindow(this), ex.Message, "ASTER Music — команда не отправлена",
                 MessageBoxButton.OK, MessageBoxImage.Warning);
