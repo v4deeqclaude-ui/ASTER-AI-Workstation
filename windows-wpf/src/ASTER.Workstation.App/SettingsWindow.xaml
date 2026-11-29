@@ -1,8 +1,8 @@
 <Window x:Class="ASTER.Workstation.App.SettingsWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="ASTER — настройки" Height="820" Width="720"
-        MinHeight="700" MinWidth="650" ResizeMode="CanResize" WindowStartupLocation="CenterOwner"
+        Title="ASTER — настройки" Height="1000" Width="720"
+        MinHeight="850" MinWidth="650" ResizeMode="CanResize" WindowStartupLocation="CenterOwner"
         Background="{StaticResource WindowBrush}" Foreground="{StaticResource TextBrush}">
     <Grid Margin="25">
         <Grid.RowDefinitions>
@@ -33,6 +33,31 @@
                 <TextBlock x:Name="LocalAiStatusText" Text="Локальный ИИ ещё не проверен." TextWrapping="Wrap" FontSize="11"
                            Foreground="{StaticResource MutedBrush}" Margin="0,10,0,0"/>
                 <Button Content="Сохранить настройки Ollama" Click="SaveAiSettings_Click" HorizontalAlignment="Right" Margin="0,12,0,0"
+                        Padding="14,7" Background="{StaticResource AccentBrush}" Foreground="#17191D"
+                        BorderBrush="{StaticResource AccentBrush}" FontWeight="SemiBold"/>
+                <Separator Margin="0,16,0,12" Background="#24516A"/>
+                <TextBlock Text="HYBRID INTELLIGENCE · ОБЛАЧНЫЙ ИИ" FontSize="9" Foreground="{StaticResource AccentBrush}" FontWeight="SemiBold"/>
+                <TextBlock Text="РЕЖИМ ВЫБОРА МОДЕЛИ" FontSize="9" Foreground="{StaticResource AccentBrush}" FontWeight="SemiBold" Margin="0,10,0,0"/>
+                <ComboBox x:Name="RoutingModeBox" Height="34" Margin="0,5,0,10" SelectedIndex="0">
+                    <ComboBoxItem Content="Автоматически (рекомендуется)" Tag="Auto"/>
+                    <ComboBoxItem Content="Только локальный ИИ" Tag="Local"/>
+                    <ComboBoxItem Content="Только облачный ИИ" Tag="Cloud"/>
+                </ComboBox>
+                <TextBlock Text="ОБЛАЧНАЯ МОДЕЛЬ" FontSize="9" Foreground="{StaticResource AccentBrush}" FontWeight="SemiBold"/>
+                <TextBox x:Name="CloudModelBox" Text="gpt-4.1-mini" Height="34" Padding="8" Margin="0,5,0,10"
+                         Background="#102235" Foreground="{StaticResource TextBrush}" BorderBrush="#24516A"/>
+                <TextBlock Text="АДРЕС ПРОКСИ (НЕОБЯЗАТЕЛЬНО)" FontSize="9" Foreground="{StaticResource AccentBrush}" FontWeight="SemiBold"/>
+                <TextBox x:Name="CloudProxyBox" Height="34" Padding="8" Margin="0,5,0,10"
+                         ToolTip="Например http://127.0.0.1:10809. Оставь пустым, если прокси не нужен."
+                         Background="#102235" Foreground="{StaticResource TextBrush}" BorderBrush="#24516A"/>
+                <TextBlock Text="API-КЛЮЧ ОБЛАЧНОГО ИИ" FontSize="9" Foreground="{StaticResource AccentBrush}" FontWeight="SemiBold"/>
+                <PasswordBox x:Name="CloudApiKeyBox" Height="34" Padding="8" Margin="0,5,0,0"
+                             Background="#102235" Foreground="{StaticResource TextBrush}" BorderBrush="#24516A"/>
+                <TextBlock x:Name="CloudKeyStatusText" Text="API-ключ не проверен." TextWrapping="Wrap" FontSize="10"
+                           Foreground="{StaticResource MutedBrush}" Margin="0,7,0,0"/>
+                <TextBlock Text="Ключ хранится только в защищённом хранилище Windows. В облако отправляется текст запроса и выбранная история диалога."
+                           TextWrapping="Wrap" FontSize="10" Foreground="{StaticResource MutedBrush}" Margin="0,6,0,0"/>
+                <Button Content="Сохранить гибридные настройки" Click="SaveHybridSettings_Click" HorizontalAlignment="Right" Margin="0,10,0,0"
                         Padding="14,7" Background="{StaticResource AccentBrush}" Foreground="#17191D"
                         BorderBrush="{StaticResource AccentBrush}" FontWeight="SemiBold"/>
             </StackPanel>
