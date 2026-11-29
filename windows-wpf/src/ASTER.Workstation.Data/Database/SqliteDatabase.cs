@@ -78,10 +78,6 @@ public sealed class SqliteDatabase
                     SupersedesId INTEGER NULL
                 );
                 CREATE INDEX IF NOT EXISTS IX_AsterMemories_Category ON AsterMemories(Category);
-                CREATE INDEX IF NOT EXISTS IX_AsterMemories_Status_UpdatedUtc
-                    ON AsterMemories(Status, UpdatedUtc DESC);
-                CREATE INDEX IF NOT EXISTS IX_AsterMemories_Category_Status_UpdatedUtc
-                    ON AsterMemories(Category, Status, UpdatedUtc DESC);
                 CREATE TABLE IF NOT EXISTS AiMessages (
                     Id INTEGER PRIMARY KEY AUTOINCREMENT,
                     Role TEXT NOT NULL,
@@ -212,6 +208,17 @@ public sealed class SqliteDatabase
                 migrations.Add("ALTER TABLE AsterMemories ADD COLUMN EmbeddingModel TEXT NULL;");
             migrateMemories.CommandText = string.Join("\n", migrations);
             await migrateMemories.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        await using (var memoryIndexes = connection.CreateCommand())
+        {
+            memoryIndexes.CommandText = """
+                CREATE INDEX IF NOT EXISTS IX_AsterMemories_Status_UpdatedUtc
+                    ON AsterMemories(Status, UpdatedUtc DESC);
+                CREATE INDEX IF NOT EXISTS IX_AsterMemories_Category_Status_UpdatedUtc
+                    ON AsterMemories(Category, Status, UpdatedUtc DESC);
+                """;
+            await memoryIndexes.ExecuteNonQueryAsync(cancellationToken);
         }
 
     }
