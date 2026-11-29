@@ -22,7 +22,7 @@ public sealed record OllamaAutoStartResult(OllamaAutoStartStatus Status, string 
 public static class OllamaAutoStarter
 {
     private static readonly ConcurrentDictionary<int, DateTimeOffset> LastAttempts = new();
-    private static readonly TimeSpan AttemptCooldown = TimeSpan.FromSeconds(60);
+    private static readonly TimeSpan AttemptCooldown = TimeSpan.FromSeconds(15);
 
     public static bool IsAllowedLoopbackEndpoint(string endpoint, out int port)
     {
@@ -80,7 +80,6 @@ public static class OllamaAutoStarter
                     OllamaAutoStartStatus.AlreadyRunning,
                     "Процесс Ollama уже запущен."));
 
-            LastAttempts[port] = now;
             var executable = FindVerifiedExecutable();
             if (executable is null)
                 return Task.FromResult(new OllamaAutoStartResult(
@@ -88,6 +87,7 @@ public static class OllamaAutoStarter
                     "Локальная Ollama не найдена или её исполняемый файл не удалось безопасно проверить. Установи Ollama либо укажи работающий сервер в настройках."));
 
             cancellationToken.ThrowIfCancellationRequested();
+            LastAttempts[port] = now;
             var startInfo = new ProcessStartInfo
             {
                 FileName = executable,
