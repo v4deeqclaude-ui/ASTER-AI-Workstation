@@ -17,6 +17,13 @@ public static class AsterSkillRuntime
     private const int MaxSkillCharacters = 5_000;
     private const int MaxTotalSkillCharacters = 12_000;
     private const int MinimumMatchScore = 6;
+    private const int MaxCachedSkillFiles = 64;
+    private static readonly object CacheLock = new();
+    private static CachedCatalog? _catalogCache;
+    private static readonly Dictionary<string, CachedSkillFile> SkillFileCache = new(StringComparer.OrdinalIgnoreCase);
+
+    private sealed record CachedCatalog(string Path, long Length, long LastWriteTicks, List<CatalogEntry> Entries);
+    private sealed record CachedSkillFile(long Length, long LastWriteTicks, string Content);
 
     private static readonly HashSet<string> StopWords = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -73,13 +80,58 @@ public static class AsterSkillRuntime
                 return "";
             }
 
-            var entries = JsonSerializer.Deserialize<List<CatalogEntry>>(File.ReadAllText(path)) ?? new();
+            var entries = LoadCatalog(path, info);
             return BuildContext(entries, userMessage, workspaceKey);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or ArgumentException)
         {
             WorkspaceActivityLog.Write("SKILL", "Не удалось загрузить локальный каталог навыков: " + ex.Message);
             return "";
+        }
+    }
+
+    private static List<CatalogEntry> LoadCatalog(string path, FileInfo info)
+    {
+        var fullPath = Path.GetFullPath(path);
+        var lastWriteTicks = info.LastWriteTimeUtc.Ticks;
+        lock (CacheLock)
+        {
+            if (_catalogCache is not null &&
+                string.Equals(_catalogCache.Path, fullPath, StringComparison.OrdinalIgnoreCase) &&
+                _catalogCache.Length == info.Length &&
+                _catalogCache.LastWriteTicks == lastWriteTicks)
+                return _catalogCache.Entries;
+
+            var entries = JsonSerializer.Deserialize<List<CatalogEntry>>(File.ReadAllText(fullPath)) ?? new();
+            var refreshed = new FileInfo(fullPath);
+            _catalogCache = new CachedCatalog(
+                fullPath, refreshed.Length, refreshed.LastWriteTimeUtc.Ticks, entries);
+            return entries;
+        }
+    }
+
+    private static string ReadCachedSkillFile(string path, FileInfo info)
+    {
+        var lastWriteTicks = info.LastWriteTimeUtc.Ticks;
+        lock (CacheLock)
+        {
+            if (SkillFileCache.TryGetValue(path, out var cached) &&
+                cached.Length == info.Length &&
+                cached.LastWriteTicks == lastWriteTicks)
+                return cached.Content;
+
+            using var reader = new StreamReader(path, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+            var buffer = new char[MaxSkillCharacters];
+            var read = reader.ReadBlock(buffer, 0, buffer.Length);
+            var value = new string(buffer.AsSpan(0, read));
+            if (reader.Peek() >= 0) value += "\n[Инструкция сокращена]";
+
+            var refreshed = new FileInfo(path);
+            if (SkillFileCache.Count >= MaxCachedSkillFiles)
+                SkillFileCache.Clear();
+            SkillFileCache[path] = new CachedSkillFile(
+                refreshed.Length, refreshed.LastWriteTimeUtc.Ticks, value);
+            return value;
         }
     }
 
@@ -221,12 +273,7 @@ public static class AsterSkillRuntime
 
             var info = new FileInfo(path);
             if (info.Length > 100_000) return "";
-            using var reader = new StreamReader(path, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
-            var buffer = new char[MaxSkillCharacters];
-            var read = reader.ReadBlock(buffer, 0, buffer.Length);
-            var value = new string(buffer.AsSpan(0, read));
-            if (reader.Peek() >= 0) value += "\n[Инструкция сокращена]";
-            return value;
+            return ReadCachedSkillFile(path, info);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
