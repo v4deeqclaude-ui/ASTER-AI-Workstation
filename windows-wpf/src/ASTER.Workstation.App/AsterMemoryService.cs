@@ -154,14 +154,29 @@ public static class AsterMemoryService
             expanded.Add(term);
             foreach (var group in RelatedConcepts)
             {
-                if (group.Any(alias => alias.Contains(term, StringComparison.OrdinalIgnoreCase) ||
-                                       term.Contains(alias, StringComparison.OrdinalIgnoreCase)))
+                var normalizedTerm = NormalizeSearchTerm(term);
+                if (group.Any(alias =>
+                    alias.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                    term.Contains(alias, StringComparison.OrdinalIgnoreCase) ||
+                    NormalizeSearchTerm(alias).StartsWith(normalizedTerm, StringComparison.OrdinalIgnoreCase) ||
+                    normalizedTerm.StartsWith(NormalizeSearchTerm(alias), StringComparison.OrdinalIgnoreCase)))
                 {
                     foreach (var alias in group) expanded.Add(alias);
                 }
             }
         }
         return expanded;
+    }
+
+    private static string NormalizeSearchTerm(string value)
+    {
+        var normalized = value.ToLowerInvariant();
+        foreach (var ending in new[] { "иями", "ями", "ами", "ого", "ему", "ыми", "ими", "ать", "ять", "ить", "ый", "ий", "ая", "яя", "ое", "ее", "ов", "ев", "ам", "ям", "ах", "ях", "ы", "и", "а", "я", "у", "ю", "е", "о" })
+        {
+            if (normalized.Length > ending.Length + 3 && normalized.EndsWith(ending, StringComparison.Ordinal))
+                return normalized[..^ending.Length];
+        }
+        return normalized;
     }
 
     public static async Task DeleteAsync(SqliteDatabase database, long id)
