@@ -77,6 +77,28 @@ public sealed class AsterReasoningEngineTests
     }
 
     [Fact]
+    public void Analyze_AcceptsExplicitRecipientAndBudgetWithoutClarification()
+    {
+        var send = AsterReasoningService.Analyze("CHAT", "Отправь готовый отчёт мне.");
+        var payment = AsterReasoningService.Analyze("CHAT", "Оплати заказ на 50 евро.");
+
+        Assert.True(send.RequiresApproval);
+        Assert.False(send.RequiresClarification);
+        Assert.True(payment.RequiresApproval);
+        Assert.False(payment.RequiresClarification);
+    }
+
+    [Fact]
+    public void Analyze_RequiresEnvironmentForDeployment()
+    {
+        var analysis = AsterReasoningService.Analyze("CHAT", "Разверни приложение.");
+
+        Assert.True(analysis.RequiresApproval);
+        Assert.True(analysis.RequiresClarification);
+        Assert.Contains(analysis.MissingInformation, item => item.Contains("целевую среду", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
     public void Analyze_RecognizesDependenciesAndBuildsVerificationChecklist()
     {
         var analysis = AsterReasoningService.Analyze(
