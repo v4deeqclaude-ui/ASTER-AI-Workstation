@@ -114,13 +114,14 @@ public static class AsterConversationContextService
         var normalized = Regex.Replace(message.ToLowerInvariant(), @"[^\p{L}\p{N}\s]", " ");
         normalized = Regex.Replace(normalized, @"\s+", " ").Trim();
         return normalized == "нет" ||
-            normalized.StartsWith("нет ", StringComparison.Ordinal) ||
+            normalized == "нет не нужно" ||
+            normalized == "нет не надо" ||
+            normalized == "нет спасибо" ||
             normalized == "не надо" ||
-            normalized.StartsWith("не надо ", StringComparison.Ordinal) ||
             normalized == "не хочу" ||
-            normalized.StartsWith("не хочу ", StringComparison.Ordinal) ||
             normalized == "не подходит" ||
-            normalized == "не то";
+            normalized == "не то" ||
+            normalized == "не продолжай";
     }
 
     private static bool IsAssistantInvitation(string message)
