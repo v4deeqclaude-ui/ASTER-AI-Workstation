@@ -58,6 +58,27 @@ public sealed class UnityProjectContextServiceTests
     }
 
     [Fact]
+    public void BuildContext_RedactsCredentialLikeValuesFromScripts()
+    {
+        var root = CreateUnityProject();
+        try
+        {
+            File.WriteAllText(Path.Combine(root, "Assets", "Scripts", "Config.cs"),
+                "public class Config { string apiKey = \"supersecretvalue-123\"; string auth = \"Bearer abc.def.ghi\"; }");
+
+            var context = UnityProjectContextService.BuildContext(root);
+
+            Assert.DoesNotContain("supersecretvalue-123", context);
+            Assert.DoesNotContain("abc.def.ghi", context);
+            Assert.Contains("[REDACTED]", context);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public void BuildContext_RejectsFolderWithoutUnityMarkers()
     {
         var root = Path.Combine(Path.GetTempPath(), "aster-unity-test-" + Guid.NewGuid().ToString("N"));
