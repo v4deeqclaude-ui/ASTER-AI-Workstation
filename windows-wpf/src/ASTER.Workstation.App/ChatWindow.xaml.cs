@@ -344,10 +344,20 @@ public partial class ChatWindow : UserControl
                     await AsterTaskExecutionService.SavePlanAsync(
                         _database, musicTaskId,
                         AsterTaskExecutionService.ExtractPlanSteps(directResponse, taskAnalysis.Goal));
+                    var musicActionStatus = directResponse.StartsWith("Не удалось", StringComparison.OrdinalIgnoreCase)
+                        ? "FAILED"
+                        : directResponse.Contains("отменено", StringComparison.OrdinalIgnoreCase)
+                            ? "NOT_EXECUTED"
+                            : "UNVERIFIED";
+                    var musicActionSummary = musicActionStatus switch
+                    {
+                        "FAILED" => "Передача команды в FL Studio завершилась ошибкой.",
+                        "NOT_EXECUTED" => "Действие отменено; команда не отправлялась.",
+                        _ => "Команда отправлена в FL Studio; изменение в самой программе ещё не подтверждено."
+                    };
                     await AsterTaskExecutionService.RecordActionAsync(
                         _database, musicTaskId,
-                        new AsterTaskActionEvent("FL Studio", "UNVERIFIED",
-                            "Команда отправлена в FL Studio; изменение в самой программе ещё не подтверждено."));
+                        new AsterTaskActionEvent("FL Studio", musicActionStatus, musicActionSummary));
                     await AsterTaskExecutionService.FinalizeResponseAsync(_database, musicTaskId, requiresVerification: true);
                     var snapshot = await AsterTaskExecutionService.GetLatestAsync(_database, _workspaceKey);
                     if (snapshot is not null) TaskProgressText.Text = AsterTaskExecutionService.FormatProgress(snapshot);
