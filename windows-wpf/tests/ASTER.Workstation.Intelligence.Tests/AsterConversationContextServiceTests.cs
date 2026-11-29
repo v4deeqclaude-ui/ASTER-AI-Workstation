@@ -12,15 +12,16 @@ public sealed class AsterConversationContextServiceTests
         var history = new List<(string Role, string Content)>
         {
             ("user", request),
-            ("assistant", "Я подготовила основу. Хочешь, чтобы я продолжила и добавила переходы?")
-            ,("user", "давай")
+            ("assistant", "Я подготовила основу. Хочешь, чтобы я продолжила и добавила переходы?"),
+            ("user", "давай")
         };
 
         var context = AsterConversationContextService.Analyze(history, "давай");
 
         Assert.True(context.IsFollowUp);
         Assert.Equal(request, context.PriorUserMessage);
-        Assert.Contains("Хочешь", context.PriorAssistantContext);
+        Assert.NotNull(context.PriorAssistantContext);
+        Assert.Contains("Хочешь", context.PriorAssistantContext!);
         Assert.Contains(request, context.MemoryQuery);
     }
 
@@ -103,7 +104,11 @@ public sealed class AsterConversationContextServiceTests
 
         Assert.Equal(8, selected.Count);
         Assert.Equal("Текущий запрос без сокращения", selected[^1].Content);
-        Assert.All(selected.Take(7), item => Assert.True(item.Content.Length <= 2_200));
+        Assert.All(selected.Take(7), item =>
+        {
+            var limit = item.Role == "assistant" ? 1_400 : 2_200;
+            Assert.True(item.Content.Length <= limit);
+        });
     }
 
     [Theory]
