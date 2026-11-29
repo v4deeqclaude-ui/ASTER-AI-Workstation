@@ -82,7 +82,7 @@ public static class AsterAdaptiveLearningService
             return null;
 
         if (Regex.IsMatch(instruction, @"^(это|так|всё|все|его|её|их|этого|такое|делай так|не делай так|продолжай так|то же самое)\s*[.!]*$", RegexOptions.IgnoreCase) ||
-            Regex.IsMatch(instruction, @"^(эта песня|этот трек|этот вариант|этот проект|эта картинка|эта фотография|сегодня|сейчас|в этот раз|на данный момент)\b", RegexOptions.IgnoreCase))
+            Regex.IsMatch(instruction, @"^(эта песня|эту песню|этот трек|эта композиция|этот альбом|этот вариант|этот проект|эта картинка|эта фотография|сегодня|сейчас|в этот раз|на данный момент)\b", RegexOptions.IgnoreCase))
             return null;
 
         var normalizedInstruction = char.ToLowerInvariant(instruction[0]) + instruction[1..];
