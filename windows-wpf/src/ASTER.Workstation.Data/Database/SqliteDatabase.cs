@@ -61,6 +61,39 @@ public sealed class SqliteDatabase
                     CreatedUtc TEXT NOT NULL,
                     Workspace TEXT NOT NULL DEFAULT 'CHAT'
                 );
+                CREATE TABLE IF NOT EXISTS AsterTaskRuns (
+                    Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    Workspace TEXT NOT NULL DEFAULT 'CHAT',
+                    Goal TEXT NOT NULL,
+                    Status TEXT NOT NULL DEFAULT 'Planning',
+                    CreatedUtc TEXT NOT NULL,
+                    UpdatedUtc TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS IX_AsterTaskRuns_Workspace_Id
+                    ON AsterTaskRuns(Workspace, Id DESC);
+                CREATE TABLE IF NOT EXISTS AsterTaskSteps (
+                    Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    TaskId INTEGER NOT NULL,
+                    Position INTEGER NOT NULL,
+                    Title TEXT NOT NULL,
+                    Status TEXT NOT NULL DEFAULT 'Pending',
+                    Result TEXT NULL,
+                    CreatedUtc TEXT NOT NULL,
+                    UpdatedUtc TEXT NOT NULL,
+                    FOREIGN KEY(TaskId) REFERENCES AsterTaskRuns(Id) ON DELETE CASCADE,
+                    UNIQUE(TaskId, Position)
+                );
+                CREATE TABLE IF NOT EXISTS AsterTaskActions (
+                    Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    TaskId INTEGER NOT NULL,
+                    ToolName TEXT NOT NULL,
+                    Status TEXT NOT NULL,
+                    Summary TEXT NOT NULL,
+                    CreatedUtc TEXT NOT NULL,
+                    FOREIGN KEY(TaskId) REFERENCES AsterTaskRuns(Id) ON DELETE CASCADE
+                );
+                CREATE INDEX IF NOT EXISTS IX_AsterTaskActions_TaskId
+                    ON AsterTaskActions(TaskId, Id);
                 """;
             await command.ExecuteNonQueryAsync(cancellationToken);
         }
