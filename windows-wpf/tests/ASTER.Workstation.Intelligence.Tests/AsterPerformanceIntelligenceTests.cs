@@ -135,6 +135,7 @@ public sealed class AsterPerformanceIntelligenceTests
     [Theory]
     [InlineData("Привет!", false)]
     [InlineData("Спасибо!", false)]
+    [InlineData("Спасибо большое.", false)]
     [InlineData("Да", false)]
     [InlineData("Напомни, что мы решили", true)]
     public void ShouldSearchMemory_SkipsOnlySimpleSocialReplies(string message, bool expected)
