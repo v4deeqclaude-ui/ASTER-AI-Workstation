@@ -13,7 +13,7 @@ public sealed class AsterAutonomousTaskEngineTests
         var databasePath = Path.Combine(Path.GetTempPath(), $"aster-task-{Guid.NewGuid():N}.db");
         try
         {
-            var database = new SqliteDatabase(databasePath);
+            var database = new SqliteDatabase(databasePath, pooling: false);
             await database.InitializeAsync();
 
             var taskId = await AsterTaskExecutionService.StartAsync(
@@ -69,7 +69,7 @@ public sealed class AsterAutonomousTaskEngineTests
         var databasePath = Path.Combine(Path.GetTempPath(), $"aster-task-confirm-{Guid.NewGuid():N}.db");
         try
         {
-            var database = new SqliteDatabase(databasePath);
+            var database = new SqliteDatabase(databasePath, pooling: false);
             await database.InitializeAsync();
             var taskId = await AsterTaskExecutionService.StartAsync(database, "CHAT", "Проверь и сохрани проект.");
             await AsterTaskExecutionService.SavePlanAsync(
@@ -99,7 +99,7 @@ public sealed class AsterAutonomousTaskEngineTests
         var databasePath = Path.Combine(Path.GetTempPath(), $"aster-task-blocked-{Guid.NewGuid():N}.db");
         try
         {
-            var database = new SqliteDatabase(databasePath);
+            var database = new SqliteDatabase(databasePath, pooling: false);
             await database.InitializeAsync();
             var failedTask = await AsterTaskExecutionService.StartAsync(database, "CHAT", "Проверь проект.");
             await AsterTaskExecutionService.SavePlanAsync(database, failedTask, new[] { "Проверить проект" });
@@ -125,7 +125,7 @@ public sealed class AsterAutonomousTaskEngineTests
         var databasePath = Path.Combine(Path.GetTempPath(), $"aster-task-resume-state-{Guid.NewGuid():N}.db");
         try
         {
-            var database = new SqliteDatabase(databasePath);
+            var database = new SqliteDatabase(databasePath, pooling: false);
             await database.InitializeAsync();
 
             var blockedTask = await AsterTaskExecutionService.StartAsync(database, "CHAT", "Проверь проект.");
@@ -157,7 +157,7 @@ public sealed class AsterAutonomousTaskEngineTests
         var databasePath = Path.Combine(Path.GetTempPath(), $"aster-task-status-case-{Guid.NewGuid():N}.db");
         try
         {
-            var database = new SqliteDatabase(databasePath);
+            var database = new SqliteDatabase(databasePath, pooling: false);
             await database.InitializeAsync();
             var taskId = await AsterTaskExecutionService.StartAsync(database, "CHAT", "Проверь проект.");
             await AsterTaskExecutionService.SavePlanAsync(database, taskId, new[] { "Проверить проект" });
@@ -183,7 +183,7 @@ public sealed class AsterAutonomousTaskEngineTests
         var databasePath = Path.Combine(Path.GetTempPath(), $"aster-task-failed-completion-{Guid.NewGuid():N}.db");
         try
         {
-            var database = new SqliteDatabase(databasePath);
+            var database = new SqliteDatabase(databasePath, pooling: false);
             await database.InitializeAsync();
             var taskId = await AsterTaskExecutionService.StartAsync(database, "CHAT", "Выполни проверку.");
             await AsterTaskExecutionService.MarkFailedAsync(database, taskId, "Не удалось выполнить проверку.");
@@ -216,7 +216,7 @@ public sealed class AsterAutonomousTaskEngineTests
         var databasePath = Path.Combine(Path.GetTempPath(), $"aster-task-plan-{Guid.NewGuid():N}.db");
         try
         {
-            var database = new SqliteDatabase(databasePath);
+            var database = new SqliteDatabase(databasePath, pooling: false);
             await database.InitializeAsync();
             var taskId = await AsterTaskExecutionService.StartAsync(database, "CHAT", "Проверь проект и исправь ошибки.");
             await AsterTaskExecutionService.SavePlanAsync(
@@ -245,7 +245,7 @@ public sealed class AsterAutonomousTaskEngineTests
         var databasePath = Path.Combine(Path.GetTempPath(), $"aster-task-approval-{Guid.NewGuid():N}.db");
         try
         {
-            var database = new SqliteDatabase(databasePath);
+            var database = new SqliteDatabase(databasePath, pooling: false);
             await database.InitializeAsync();
             var taskId = await AsterTaskExecutionService.StartAsync(database, "CHAT", "Опубликуй отчёт в GitHub.");
             await AsterTaskExecutionService.SavePlanAsync(database, taskId, new[] { "Подготовить публикацию" });
