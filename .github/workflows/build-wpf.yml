@@ -1,4 +1,4 @@
-name: Build ASTER WPF and FL Studio Connector
+name: Build ASTER WPF and FL Studio Music Control
 
 on:
   push:
@@ -14,6 +14,7 @@ on:
       - feature/aster-v07-github-app-connect
       - feature/aster-github-workspace-0.8
       - feature/aster-flstudio-connector-0.9
+      - feature/aster-music-control-copy-1.0
     paths:
       - 'windows-wpf/**'
       - 'services/ASTER.Connect/**'
@@ -29,6 +30,7 @@ on:
       - feature/aster-v07-github-app-connect
       - feature/aster-github-workspace-0.8
       - feature/aster-flstudio-connector-0.9
+      - feature/aster-music-control-copy-1.0
   workflow_dispatch:
 
 permissions:
@@ -67,7 +69,7 @@ jobs:
       - name: Upload Windows application with bundled connector
         uses: actions/upload-artifact@v4
         with:
-          name: ASTER-AI-Workstation-0.9-flstudio-connector-win-x64
+          name: ASTER-AI-Workstation-1.0-music-control-win-x64
           path: windows-wpf/artifacts/publish/
           if-no-files-found: error
           retention-days: 14
