@@ -1,5 +1,5 @@
-name: Build ASTER WPF and FL Studio Music Control
-# Includes the ASTER FL Studio bridge control validation branch.
+name: Build ASTER WPF, FL Studio, and Unity Workbench
+# Validates ASTER desktop, FL Studio bridge, and Unity Workbench branches.
 
 on:
   push:
@@ -25,6 +25,7 @@ on:
       - feature/aster-autonomous-task-engine-1.0
       - feature/aster-self-review-loop-1.0
       - feature/aster-flstudio-control-1.0
+      - feature/aster-unity-integration-1.0
     paths:
       - 'windows-wpf/**'
       - 'services/ASTER.Connect/**'
@@ -45,6 +46,7 @@ on:
       - feature/aster-adaptive-intelligence-1.0
       - feature/aster-self-review-loop-1.0
       - feature/aster-flstudio-control-1.0
+      - feature/aster-unity-integration-1.0
   workflow_dispatch:
 
 permissions:
