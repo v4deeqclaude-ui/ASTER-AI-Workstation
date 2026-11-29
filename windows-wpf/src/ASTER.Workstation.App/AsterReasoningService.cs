@@ -36,7 +36,9 @@ public static class AsterReasoningService
         "перезапиши", "перезаписать", "замени", "заменить", "опубликуй",
         "опубликовать", "отправь", "отправить", "оплати", "оплатить",
         "купи", "купить", "слий", "слить", "объедини", "объединить",
-        "установи", "установить", "разверни", "развернуть", "merge", "deploy", "drop table"
+        "установи", "установить", "разверни", "развернуть",
+        "delete", "clear", "reset", "truncate", "publish", "send", "pay", "buy", "install",
+        "merge", "deploy", "drop table"
     };
 
     private static readonly string[] NegatedRiskPhrases =
@@ -50,7 +52,8 @@ public static class AsterReasoningService
         "не очистить", "не сбросить", "не отправить", "не опубликовать",
         "не оплатить", "не купить", "не установи", "не устанавливай",
         "не устанавливать", "не разверни", "не развернуть",
-        "не меняй", "не изменяй"
+        "не меняй", "не изменяй", "do not delete", "don't delete",
+        "do not publish", "don't publish", "do not send", "don't send"
     };
 
     private static readonly string[] ActionMarkers =
@@ -240,14 +243,14 @@ public static class AsterReasoningService
 
         var missing = new List<string>();
         var lower = goal.ToLowerInvariant();
-        var isDelete = new[] { "удали", "удалить", "очисти", "очистить", "сбрось", "сбросить" }
+        var isDelete = new[] { "удали", "удалить", "очисти", "очистить", "сбрось", "сбросить", "delete", "clear", "reset", "truncate", "drop table" }
             .Any(marker => lower.Contains(marker, StringComparison.Ordinal));
         var hasObject = new[]
         {
             "файл", "папк", "запис", "ветк", "репозитор", "проект", "сообщен",
             "отчёт", "отчет", "платеж", "платёж", "заказ", "пакет", "таблиц",
             "баз", "элемент", "инструмент", "канал", "дорожк", "сцен", "объект",
-            "документ", "пост", "видео", "строк"
+            "документ", "пост", "видео", "строк", "table", "database"
         }.Any(marker => lower.Contains(marker, StringComparison.Ordinal));
 
         if (isDelete && !hasObject)
@@ -270,8 +273,9 @@ public static class AsterReasoningService
             missing.Add("Укажи место или площадку публикации.");
 
         var isSend = lower.Contains("отправь", StringComparison.Ordinal) ||
-            lower.Contains("отправить", StringComparison.Ordinal);
-        var hasRecipient = new[] { "кому", "получател", "на адрес", "в чат", "в канал", "в telegram", "в discord" }
+            lower.Contains("отправить", StringComparison.Ordinal) ||
+            lower.Contains("send", StringComparison.Ordinal);
+        var hasRecipient = new[] { "кому", "получател", "на адрес", "в чат", "в канал", "в telegram", "в discord", "to ", "recipient", "email" }
             .Any(marker => lower.Contains(marker, StringComparison.Ordinal));
         if (isSend && !hasRecipient)
             missing.Add("Укажи получателя или канал отправки.");
@@ -279,16 +283,18 @@ public static class AsterReasoningService
         var isPayment = lower.Contains("оплати", StringComparison.Ordinal) ||
             lower.Contains("оплатить", StringComparison.Ordinal) ||
             lower.Contains("купи", StringComparison.Ordinal) ||
-            lower.Contains("купить", StringComparison.Ordinal);
+            lower.Contains("купить", StringComparison.Ordinal) ||
+            lower.Contains("pay", StringComparison.Ordinal) ||
+            lower.Contains("buy", StringComparison.Ordinal);
         if (isPayment && !lower.Contains("€", StringComparison.Ordinal) &&
             !lower.Contains("$", StringComparison.Ordinal) &&
-            !Regex.IsMatch(lower, @"\b\d+(?:[.,]\d{1,2})?\s*(?:eur|usd|евро|руб|рублей)\b"))
+            !Regex.IsMatch(lower, @"\b\d+(?:[.,]\d{1,2})?\s*(?:eur|usd|евро|euros|dollars|руб|рублей)\b"))
             missing.Add("Укажи допустимую сумму или бюджет; финансовое действие всё равно потребует отдельного подтверждения.");
 
         var isMerge = lower.Contains("merge", StringComparison.Ordinal) ||
             lower.Contains("слей", StringComparison.Ordinal) ||
             lower.Contains("объедини", StringComparison.Ordinal);
-        var hasMergeDestination = new[] { "в main", "в основную ветку", "в ветку", "в репозитор" }
+        var hasMergeDestination = new[] { "в main", "в основную ветку", "в ветку", "в репозитор", "into main", "to branch", "into branch" }
             .Any(marker => lower.Contains(marker, StringComparison.Ordinal));
         if (isMerge && !hasMergeDestination)
             missing.Add("Укажи целевую ветку или репозиторий для объединения.");
