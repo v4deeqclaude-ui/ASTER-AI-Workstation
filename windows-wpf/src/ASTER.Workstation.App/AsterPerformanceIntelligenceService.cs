@@ -30,8 +30,15 @@ public static class AsterPerformanceIntelligenceService
     public static bool ShouldSearchMemory(string? message)
     {
         if (string.IsNullOrWhiteSpace(message)) return false;
-        var normalized = Regex.Replace(message.Trim().ToLowerInvariant(), @"[\s.!?,;:]+", " ");
-        return !SimpleSocialReplies.Contains(normalized.Trim());
+        var normalized = Regex.Replace(message.Trim().ToLowerInvariant(), @"[\s.!?,;:]+", " ").Trim();
+        return !IsSimpleSocialReply(normalized);
+    }
+
+    private static bool IsSimpleSocialReply(string normalized) =>
+        SimpleSocialReplies.Contains(normalized) ||
+        normalized.StartsWith("спасибо ", StringComparison.OrdinalIgnoreCase) ||
+        normalized.StartsWith("благодарю ", StringComparison.OrdinalIgnoreCase) ||
+        normalized.StartsWith("thank you ", StringComparison.OrdinalIgnoreCase);
     }
 
     public static bool ShouldUseSemanticMemory(
