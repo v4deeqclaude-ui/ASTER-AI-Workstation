@@ -120,10 +120,11 @@ public static class AsterMemoryService
     }
 
     public static async Task<List<AsterMemoryEntry>> SearchAsync(
-        SqliteDatabase database, string query, int limit = 6, string? workspace = null)
+        SqliteDatabase database, string query, int limit = 6, string? workspace = null,
+        float[]? queryEmbedding = null, string? embeddingModel = null)
     {
         var all = await GetAllAsync(database);
-        return RankMemories(all, query, limit, workspace);
+        return RankMemories(all, query, limit, workspace, queryEmbedding: queryEmbedding, embeddingModel: embeddingModel);
     }
 
     public static List<AsterMemoryEntry> RankMemories(
@@ -141,7 +142,7 @@ public static class AsterMemoryService
             .Distinct()
             .Take(16)
             .ToArray();
-        if (queryTerms.Length == 0) return new();
+        if (queryTerms.Length == 0 && queryEmbedding is not { Length: > 0 }) return new();
 
         var expandedTerms = ExpandRelatedTerms(queryTerms);
         var now = nowUtc ?? DateTime.UtcNow;
