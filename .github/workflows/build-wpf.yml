@@ -20,6 +20,7 @@ on:
       - feature/aster-memory-1.0
       - feature/aster-intelligence-1.0
       - feature/aster-adaptive-intelligence-1.0
+      - feature/aster-advanced-reasoning-1.0
     paths:
       - 'windows-wpf/**'
       - 'services/ASTER.Connect/**'
@@ -37,6 +38,7 @@ on:
       - feature/aster-flstudio-connector-0.9
       - feature/aster-music-control-copy-1.0
       - feature/aster-intelligence-1.0
+      - feature/aster-adaptive-intelligence-1.0
   workflow_dispatch:
 
 permissions:
