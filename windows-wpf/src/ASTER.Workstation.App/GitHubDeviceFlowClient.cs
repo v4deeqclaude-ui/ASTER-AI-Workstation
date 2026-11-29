@@ -75,7 +75,7 @@ internal static class GitHubDeviceFlowClient
 
     public static async Task<string> GetUserLoginAsync(CancellationToken cancellationToken = default)
     {
-        var tokens = LoadTokens();
+        var tokens = await GetValidTokensAsync(cancellationToken);
         using var request = new HttpRequestMessage(HttpMethod.Get, "https://api.github.com/user");
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", tokens.AccessToken);
         request.Headers.UserAgent.ParseAdd("ASTER-AI-Workstation");
@@ -89,6 +89,36 @@ internal static class GitHubDeviceFlowClient
     public static void Disconnect()
     {
         try { if (File.Exists(TokenPath)) File.Delete(TokenPath); } catch { }
+    }
+
+    private static async Task<StoredTokens> GetValidTokensAsync(CancellationToken cancellationToken)
+    {
+        var tokens = LoadTokens();
+        if (tokens.ExpiresUtc > DateTime.UtcNow.AddMinutes(2) || string.IsNullOrWhiteSpace(tokens.RefreshToken))
+            return tokens;
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, "https://github.com/login/oauth/access_token")
+        {
+            Content = new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                ["client_id"] = ClientId,
+                ["grant_type"] = "refresh_token",
+                ["refresh_token"] = tokens.RefreshToken
+            })
+        };
+        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+        using var response = await Http.SendAsync(request, cancellationToken);
+        var json = await response.Content.ReadAsStringAsync(cancellationToken);
+        response.EnsureSuccessStatusCode();
+        using var document = JsonDocument.Parse(json);
+        var root = document.RootElement;
+        if (!root.TryGetProperty("access_token", out var access))
+            throw new InvalidOperationException("GitHub не смог обновить токен. Подключи аккаунт повторно.");
+        var updated = new StoredTokens(access.GetString()!,
+            root.TryGetProperty("refresh_token", out var refresh) ? refresh.GetString() : tokens.RefreshToken,
+            DateTime.UtcNow.AddSeconds(root.TryGetProperty("expires_in", out var expires) ? expires.GetInt32() : 28800));
+        DpapiStore.Save(TokenPath, Encoding.UTF8.GetBytes(JsonSerializer.Serialize(updated)));
+        return updated;
     }
 
     private static StoredTokens LoadTokens()
@@ -107,7 +137,7 @@ internal static class GitHubDeviceFlowClient
         [DllImport("crypt32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
         private static extern bool CryptProtectData(ref DataBlob input, string? description, IntPtr entropy, IntPtr reserved, IntPtr prompt, int flags, out DataBlob output);
         [DllImport("crypt32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
-        private static extern bool CryptUnprotectData(ref DataBlob input, IntPtr description, IntPtr entropy, IntPtr reserved, IntPtr prompt, int flags, out DataBlob output);
+        private static extern bool CryptUnprotectData(ref DataBlob input, out IntPtr description, IntPtr entropy, IntPtr reserved, IntPtr prompt, int flags, out DataBlob output);
         [DllImport("kernel32.dll")] private static extern IntPtr LocalFree(IntPtr memory);
 
         public static void Save(string path, byte[] clear)
@@ -134,7 +164,7 @@ internal static class GitHubDeviceFlowClient
             var input = ToBlob(File.ReadAllBytes(path));
             try
             {
-                if (!CryptUnprotectData(ref input, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, 0, out var output))
+                if (!CryptUnprotectData(ref input, out var description, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, 0, out var output))
                     throw new CryptographicException(Marshal.GetLastWin32Error());
                 try
                 {
@@ -142,7 +172,11 @@ internal static class GitHubDeviceFlowClient
                     Marshal.Copy(output.Data, clear, 0, output.Length);
                     return clear;
                 }
-                finally { LocalFree(output.Data); }
+                finally
+                {
+                    LocalFree(output.Data);
+                    if (description != IntPtr.Zero) LocalFree(description);
+                }
             }
             finally { FreeInput(input); }
         }
