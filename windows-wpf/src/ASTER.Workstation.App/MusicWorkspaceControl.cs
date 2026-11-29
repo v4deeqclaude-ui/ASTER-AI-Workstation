@@ -185,22 +185,40 @@ public sealed class MusicWorkspaceControl : UserControl
         long? taskId = null;
         try
         {
-            taskId = await AsterTaskExecutionService.StartAsync(_database, "MUSIC", "FL Studio: " + action);
+            try
+            {
+                taskId = await AsterTaskExecutionService.StartAsync(_database, "MUSIC", "FL Studio: " + action);
+            }
+            catch (Exception taskError)
+            {
+                WorkspaceActivityLog.Write("TASK_ENGINE", "Не удалось создать запись команды FL Studio; управление программой продолжено: " + taskError.Message);
+            }
+
             _details.Text = "Ожидаем ответ FL Studio…";
             var result = await _connector.SendBridgeCommandAsync(action, parameters);
-            var actionStatus = !result.ResponseReceived
-                ? "UNVERIFIED"
-                : result.Succeeded ? "RESPONSE_RECEIVED" : "FAILED";
-            await AsterTaskExecutionService.RecordActionAsync(
-                _database, taskId.Value,
-                new AsterTaskActionEvent("FL Studio", actionStatus,
-                    result.ResponseReceived
-                        ? result.Succeeded ? "FL Studio вернула ответ скрипта; для сложных изменений требуется отдельная проверка."
-                            : "FL Studio сообщила об ошибке выполнения команды."
-                        : "Ответ FL Studio не получен; выполнение не подтверждено."));
-            await AsterTaskExecutionService.SavePlanAsync(
-                _database, taskId.Value, new[] { "Выполнить команду FL Studio: " + action });
-            await AsterTaskExecutionService.FinalizeResponseAsync(_database, taskId.Value, requiresVerification: true);
+            if (taskId is long trackedTaskId)
+            {
+                try
+                {
+                    var actionStatus = !result.ResponseReceived
+                        ? "UNVERIFIED"
+                        : result.Succeeded ? "RESPONSE_RECEIVED" : "FAILED";
+                    await AsterTaskExecutionService.RecordActionAsync(
+                        _database, trackedTaskId,
+                        new AsterTaskActionEvent("FL Studio", actionStatus,
+                            result.ResponseReceived
+                                ? result.Succeeded ? "FL Studio вернула ответ скрипта; для сложных изменений требуется отдельная проверка."
+                                    : "FL Studio сообщила об ошибке выполнения команды."
+                                : "Ответ FL Studio не получен; выполнение не подтверждено."));
+                    await AsterTaskExecutionService.SavePlanAsync(
+                        _database, trackedTaskId, new[] { "Выполнить команду FL Studio: " + action });
+                    await AsterTaskExecutionService.FinalizeResponseAsync(_database, trackedTaskId, requiresVerification: true);
+                }
+                catch (Exception taskError)
+                {
+                    WorkspaceActivityLog.Write("TASK_ENGINE", "Не удалось обновить историю команды FL Studio: " + taskError.Message);
+                }
+            }
             _details.Text = !result.ResponseReceived
                 ? "Ответ FL Studio не получен: " + result.Message
                 : !result.Succeeded
