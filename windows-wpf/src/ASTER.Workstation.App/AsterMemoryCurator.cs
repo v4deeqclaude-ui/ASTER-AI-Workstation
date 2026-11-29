@@ -28,7 +28,10 @@ public static class AsterMemoryCurator
         "пароль", "password", "api key", "api-key", "токен", "token",
         "secret", "секретный ключ", "номер карты", "cvv", "private key",
         "диагноз", "болезнь", "лекарств", "беремен", "депресс", "интим",
-        "религ", "политическ", "сексуальн", "паспорт", "номер телефона"
+        "религ", "политическ", "сексуальн", "паспорт", "номер телефона",
+        "домашний адрес", "адрес проживания", "место жительства", "email",
+        "e-mail", "электронная почта", "дата рождения", "iban",
+        "банковский счёт", "банковский счет"
     };
 
     public static async Task<int> CurateFromMessageAsync(
@@ -136,6 +139,9 @@ public static class AsterMemoryCurator
                     !sourceMessage.Contains(evidence, StringComparison.OrdinalIgnoreCase))
                     continue;
 
+                if (replacesId.HasValue && !HasExplicitCorrectionMarker(sourceMessage))
+                    replacesId = null;
+
                 if (replacesId.HasValue)
                 {
                     var prior = existing.FirstOrDefault(x => x.Id == replacesId.Value &&
@@ -167,6 +173,19 @@ public static class AsterMemoryCurator
     private static string ReadString(JsonElement item, string name) =>
         item.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
             ? value.GetString()?.Trim() ?? "" : "";
+
+    private static bool HasExplicitCorrectionMarker(string value)
+    {
+        var markers = new[]
+        {
+            "теперь", "больше не", "уже не", "вместо", "изменилось",
+            "на самом деле", "я передумал", "я передумала",
+            "я решил иначе", "я решила иначе", "исправление",
+            "раньше использовал", "раньше использовала",
+            "сейчас использую", "теперь использую"
+        };
+        return markers.Any(marker => value.Contains(marker, StringComparison.OrdinalIgnoreCase));
+    }
 
     private static bool ContainsSensitiveMarker(string value) =>
         SensitiveMarkers.Any(marker => value.Contains(marker, StringComparison.OrdinalIgnoreCase));
