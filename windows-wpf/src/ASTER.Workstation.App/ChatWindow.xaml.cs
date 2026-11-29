@@ -335,7 +335,10 @@ public partial class ChatWindow : UserControl
                 }
             }
 
-            if (_workspaceKey == "MUSIC" && TryExecuteMusicCommand(text, out var directResponse))
+            var directResponse = _workspaceKey == "MUSIC"
+                ? await TryExecuteMusicCommandAsync(text)
+                : null;
+            if (directResponse is not null)
             {
                 if (activeTaskId is null)
                 {
@@ -529,41 +532,48 @@ public partial class ChatWindow : UserControl
         }
     }
 
-    private bool TryExecuteMusicCommand(string text, out string response)
+    private async Task<string?> TryExecuteMusicCommandAsync(string text)
     {
-        response = "";
-        if (string.IsNullOrWhiteSpace(text)) return false;
+        if (string.IsNullOrWhiteSpace(text)) return null;
 
         var normalized = text.ToLowerInvariant();
         var connector = new FlStudioConnectorService();
 
         try
         {
+            if (normalized.Contains("проверь состояние fl studio") ||
+                normalized.Contains("проверь состояние фл студио") ||
+                normalized.Contains("что сейчас в fl studio") ||
+                normalized.Contains("какой сейчас темп"))
+            {
+                var result = await connector.SendBridgeCommandAsync("read_status");
+                return FormatFlStudioResult(result);
+            }
+
             if (normalized.Contains("останови воспроизведение") ||
                 normalized.Contains("останови музыку") ||
                 normalized == "стоп" || normalized.Contains("нажми stop"))
             {
-                connector.SendBridgeCommand("stop");
-                response = "Команда остановки отправлена в FL Studio.";
-                return true;
+                var result = await connector.SendBridgeCommandAsync("stop");
+                return FormatFlStudioResult(result);
             }
 
             if (normalized.Contains("запусти воспроизведение") ||
                 normalized.Contains("начни воспроизведение") ||
                 normalized.Contains("нажми play"))
             {
-                connector.SendBridgeCommand("play");
-                response = "Команда запуска воспроизведения отправлена в FL Studio.";
-                return true;
+                var result = await connector.SendBridgeCommandAsync("play");
+                return FormatFlStudioResult(result);
             }
 
             if (normalized.Contains("открой выбор инструментов") ||
                 normalized.Contains("открой список инструментов") ||
                 normalized.Contains("добавь инструмент"))
             {
-                connector.SendBridgeCommand("open_plugin_picker");
-                response = "Открываю окно выбора инструментов FL Studio. Выбери нужный плагин в открывшемся окне.";
-                return true;
+                var result = await connector.SendBridgeCommandAsync("open_plugin_picker");
+                if (result.ResponseReceived && result.Succeeded)
+                    return "Окно выбора инструментов открыто. Выбери плагин в FL Studio; ASTER не будет считать инструмент добавленным до подтверждения его появления в Channel Rack. " + result.Message;
+                return FormatFlStudioResult(result);
             }
 
             if (Regex.IsMatch(normalized, @"\b(установи|поставь|измени|задай)\b") &&
@@ -572,9 +582,8 @@ public partial class ChatWindow : UserControl
                     RegexOptions.IgnoreCase) is { Success: true } tempoMatch)
             {
                 var tempo = int.Parse(tempoMatch.Groups["tempo"].Value);
-                connector.SendBridgeCommand("set_tempo", new { tempo });
-                response = $"Команда установить темп {tempo} BPM отправлена в FL Studio.";
-                return true;
+                var result = await connector.SendBridgeCommandAsync("set_tempo", new { tempo });
+                return FormatFlStudioResult(result);
             }
 
             if (normalized.Contains("создай басовую партию") ||
@@ -588,10 +597,7 @@ public partial class ChatWindow : UserControl
                     MessageBoxButton.YesNo,
                     MessageBoxImage.Question) == MessageBoxResult.Yes;
                 if (!approved)
-                {
-                    response = "Создание MIDI-партии отменено. Проект не изменён.";
-                    return true;
-                }
+                    return "Создание MIDI-партии отменено. Проект не изменён.";
 
                 var notes = new[]
                 {
@@ -604,9 +610,8 @@ public partial class ChatWindow : UserControl
                     new { step = 12, pitch = 38, velocity = 100 },
                     new { step = 14, pitch = 31, velocity = 88 }
                 };
-                connector.SendBridgeCommand("add_notes", new { notes });
-                response = "Команда создания 8-нотной басовой MIDI-партии отправлена в выбранный канал FL Studio.";
-                return true;
+                var result = await connector.SendBridgeCommandAsync("add_notes", new { notes });
+                return FormatFlStudioResult(result);
             }
 
             if (normalized.Contains("создай ритм") || normalized.Contains("добавь ударные"))
@@ -618,31 +623,43 @@ public partial class ChatWindow : UserControl
                     MessageBoxButton.YesNo,
                     MessageBoxImage.Question) == MessageBoxResult.Yes;
                 if (!approved)
-                {
-                    response = "Создание ритма отменено. Проект не изменён.";
-                    return true;
-                }
+                    return "Создание ритма отменено. Проект не изменён.";
 
-                connector.SendBridgeCommand("add_steps", new { steps = new[] { 0, 4, 8, 12 } });
-                response = "Команда создания ритма 4/4 отправлена в выбранный канал FL Studio.";
-                return true;
+                var result = await connector.SendBridgeCommandAsync("add_steps", new { steps = new[] { 0, 4, 8, 12 } });
+                return FormatFlStudioResult(result);
             }
 
             if (normalized.Contains("добавь маркер интро") ||
                 normalized.Contains("поставь маркер интро"))
             {
-                connector.SendBridgeCommand("add_marker_here", new { name = "INTRO" });
-                response = "Команда добавить маркер INTRO в текущей позиции отправлена в FL Studio.";
-                return true;
+                var approved = MessageBox.Show(
+                    Window.GetWindow(this),
+                    "ASTER добавит маркер INTRO в текущую позицию Playlist. Продолжить?",
+                    "ASTER Music — маркер аранжировки",
+                    MessageBoxButton.YesNo,
+                    MessageBoxImage.Question) == MessageBoxResult.Yes;
+                if (!approved)
+                    return "Создание маркера INTRO отменено. Проект не изменён.";
+
+                var result = await connector.SendBridgeCommandAsync("add_marker_here", new { name = "INTRO" });
+                return FormatFlStudioResult(result);
             }
         }
         catch (Exception ex)
         {
-            response = "Не удалось передать команду в FL Studio: " + ex.Message;
-            return true;
+            return "Не удалось передать команду в FL Studio: " + ex.Message;
         }
 
-        return false;
+        return null;
+    }
+
+    private static string FormatFlStudioResult(FlStudioCommandResult result)
+    {
+        if (!result.ResponseReceived)
+            return "FL Studio не подтвердила получение команды. " + result.Message;
+        if (!result.Succeeded)
+            return "FL Studio вернула ошибку: " + result.Message;
+        return "FL Studio подтвердила ответ скрипта ASTER: " + result.Message;
     }
 
     private static List<McpServerEntry> ReadConfiguredMcpServers()
