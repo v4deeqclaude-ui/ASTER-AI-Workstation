@@ -10,8 +10,8 @@ public sealed class MusicWorkspaceControl : UserControl
     private readonly FlStudioConnectorService _connector = new();
     private readonly TextBlock _status = new();
     private readonly TextBlock _details = new();
-    private readonly Button _launchButton = new();
-    private readonly Button _installButton = new();
+    private Button _launchButton = new();
+    private Button _installButton = new();
 
     public MusicWorkspaceControl()
     {
@@ -45,7 +45,6 @@ public sealed class MusicWorkspaceControl : UserControl
 
         var card = new Border
         {
-            GridRow = 1,
             Background = Brush("#102235"),
             BorderBrush = Brush("#24516A"),
             BorderThickness = new Thickness(1),
@@ -53,6 +52,7 @@ public sealed class MusicWorkspaceControl : UserControl
             Padding = new Thickness(18),
             Margin = new Thickness(0, 0, 0, 16)
         };
+        Grid.SetRow(card, 1);
         var cardStack = new StackPanel();
         card.Child = cardStack;
 
@@ -97,7 +97,6 @@ public sealed class MusicWorkspaceControl : UserControl
 
         var info = new Border
         {
-            GridRow = 2,
             Background = Brush("#101A27"),
             BorderBrush = Brush("#263B50"),
             BorderThickness = new Thickness(1),
@@ -105,6 +104,7 @@ public sealed class MusicWorkspaceControl : UserControl
             Padding = new Thickness(18),
             VerticalAlignment = VerticalAlignment.Top
         };
+        Grid.SetRow(info, 2);
         var infoStack = new StackPanel();
         info.Child = infoStack;
         infoStack.Children.Add(new TextBlock
