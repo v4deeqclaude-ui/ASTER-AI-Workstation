@@ -111,7 +111,19 @@ internal static class McpRuntimeService
                     var prefix = SafeName(match.Server.Name) + "__";
                     if (originalToolName.StartsWith(prefix, StringComparison.Ordinal))
                         originalToolName = originalToolName[prefix.Length..];
-                    var result = await CallToolAsync(match.Server, originalToolName, arguments, httpSessions, cancellationToken);
+                    string result;
+                    try
+                    {
+                        result = await CallToolAsync(match.Server, originalToolName, arguments, httpSessions, cancellationToken);
+                    }
+                    catch (Exception retryableError) when (
+                        !cancellationToken.IsCancellationRequested &&
+                        IsSafeToRetryReadOnlyTool(originalToolName) &&
+                        IsTransientTransportError(retryableError))
+                    {
+                        WorkspaceActivityLog.Write("MCP", $"Повтор безопасного read-only инструмента «{originalToolName}» после временной ошибки.");
+                        result = await CallToolAsync(match.Server, originalToolName, arguments, httpSessions, cancellationToken);
+                    }
                     messages.Add(new JsonObject { ["role"] = "tool", ["tool_name"] = name, ["content"] = result });
                     var actionStatus = ExtractActionStatus(result);
                     var actionSummary = actionStatus == "FAILED"
@@ -273,6 +285,31 @@ internal static class McpRuntimeService
         ["запиши"] = new[] { "write", "save", "record" },
         ["получи"] = new[] { "get", "fetch", "read" }
     };
+
+    public static bool IsSafeToRetryReadOnlyTool(string toolName)
+    {
+        var tokens = (toolName ?? "").Split(new[] { '_', '-', '.', ' ' }, StringSplitOptions.RemoveEmptyEntries);
+        if (tokens.Length == 0) return false;
+        var normalized = string.Join("_", tokens).ToLowerInvariant();
+        var writeTokens = new[]
+        {
+            "create", "add", "insert", "update", "edit", "set", "delete", "remove",
+            "write", "save", "send", "execute", "run", "start", "stop", "move",
+            "upload", "publish", "deploy", "install", "commit", "push", "export"
+        };
+        if (writeTokens.Any(token => tokens.Any(part => string.Equals(part, token, StringComparison.OrdinalIgnoreCase))))
+            return false;
+
+        var readTokens = new[]
+        {
+            "get", "list", "read", "search", "find", "inspect", "check", "status",
+            "describe", "query", "fetch", "show", "enumerate", "discover"
+        };
+        return readTokens.Any(token => tokens.Any(part => string.Equals(part, token, StringComparison.OrdinalIgnoreCase)));
+    }
+
+    private static bool IsTransientTransportError(Exception exception) =>
+        exception is HttpRequestException or TimeoutException or IOException or TaskCanceledException;
 
     private static async Task NotifyActionAsync(
         Func<AsterTaskActionEvent, Task>? callback,
