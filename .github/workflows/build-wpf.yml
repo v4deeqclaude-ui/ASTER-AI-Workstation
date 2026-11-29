@@ -16,6 +16,7 @@ on:
       - feature/aster-flstudio-connector-0.9
       - feature/aster-music-control-copy-1.0
       - feature/aster-hybrid-intelligence-1.0
+      - feature/aster-qwen-only-1.1
     paths:
       - 'windows-wpf/**'
       - 'services/ASTER.Connect/**'
