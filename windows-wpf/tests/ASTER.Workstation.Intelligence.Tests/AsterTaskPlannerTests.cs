@@ -651,4 +651,28 @@ public sealed class AsterTaskPlannerTests
             "Проверь сборку проекта",
             AsterTaskExecutionService.SanitizeStoredText("Проверь сборку проекта"));
     }
+
+
+    [Fact]
+    public void ResponseQualityGuard_AcceptsOnlyCorrectionWithFewerFindings()
+    {
+        const string original = "Задача выполнена, но не удалось выполнить проверку.";
+        const string corrected = "Проверка не была выполнена, поэтому результат пока не подтверждён.";
+
+        Assert.True(AsterResponseQualityGuard.IsImproved(original, corrected));
+        Assert.False(AsterResponseQualityGuard.IsImproved(original, original));
+        Assert.False(AsterResponseQualityGuard.IsImproved(original, ""));
+    }
+
+    [Fact]
+    public void ResponseQualityGuard_CorrectionPromptPreservesEvidenceAndUserConstraints()
+    {
+        var request = AsterResponseQualityGuard.BuildCorrectionRequest(
+            new[] { "Обнаружено противоречие." });
+
+        Assert.Contains("Не добавляй новые факты", request);
+        Assert.Contains("Сохраняй исходные ограничения пользователя", request);
+        Assert.Contains("не подтверждено результатом инструмента", request);
+        Assert.Contains("Верни только исправленный ответ", request);
+    }
 }
