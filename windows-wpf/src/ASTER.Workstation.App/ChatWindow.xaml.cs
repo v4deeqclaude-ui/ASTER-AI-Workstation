@@ -354,13 +354,15 @@ public partial class ChatWindow : UserControl
                 shouldSearchMemory
                     ? $"Поиск памяти: {memorySearchTimer.ElapsedMilliseconds} мс; найдено {memories.Count} записей."
                     : "Поиск памяти пропущен: короткий социальный ответ.");
+            var resourceProfile = AsterResourceIntelligenceService.GetProfile();
+            var adaptiveRuleLimit = Math.Min(5, Math.Max(2, resourceProfile.MaxMemoryFacts / 2));
             var adaptiveRules = await AsterMemoryService.GetByCategoryAsync(
-                _database, "Адаптивные правила", limit: 5);
-            memories = memories
-                .Where(item => !string.Equals(item.Category, "Адаптивные правила", StringComparison.OrdinalIgnoreCase))
-                .Concat(adaptiveRules)
+                _database, "Адаптивные правила", limit: adaptiveRuleLimit);
+            memories = adaptiveRules
+                .Concat(memories.Where(item => !string.Equals(
+                    item.Category, "Адаптивные правила", StringComparison.OrdinalIgnoreCase)))
                 .DistinctBy(item => item.Id)
-                .Take(12)
+                .Take(resourceProfile.MaxMemoryFacts)
                 .ToList();
 
             var promptTimer = Stopwatch.StartNew();
