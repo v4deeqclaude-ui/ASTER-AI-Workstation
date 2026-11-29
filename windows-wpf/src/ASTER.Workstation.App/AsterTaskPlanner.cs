@@ -21,9 +21,17 @@ public static class AsterTaskPlanner
         "полностью", "под ключ", "несколько", "все пункты", "этап", "интеграци"
     };
 
-    public static string BuildGuidance(string workspaceKey, string userMessage)
+    public static string BuildGuidance(string workspaceKey, string userMessage, string? priorUserMessage = null)
     {
         var message = (userMessage ?? "").Trim();
+        var wordCount = Regex.Matches(message, @"[\\p{L}\\p{N}]{2,}").Count;
+        var isShortFollowUp = wordCount <= 4 &&
+            new[] { "да", "давай", "продолжай", "продолжим", "сделай", "делай", "так", "верно", "хорошо", "ок", "ещё", "дальше" }
+                .Any(marker => message.Equals(marker, StringComparison.OrdinalIgnoreCase) ||
+                    message.StartsWith(marker + " ", StringComparison.OrdinalIgnoreCase));
+        var planningMessage = isShortFollowUp && !string.IsNullOrWhiteSpace(priorUserMessage)
+            ? priorUserMessage.Trim()
+            : message;
         if (message.Length == 0) return "ЗАПРОС: пользователь пока не предоставил текстовую задачу.";
 
         var words = Regex.Matches(message, @"[\p{L}\p{N}]{3,}").Count;
@@ -35,7 +43,7 @@ public static class AsterTaskPlanner
             ? "MULTI_STEP"
             : (hasAction ? "ACTION" : "DIRECT");
 
-        return complexity switch
+        var guidance = complexity switch
         {
             "MULTI_STEP" => """
                 ФОРМАТ РАБОТЫ: МНОГОЭТАПНАЯ ЗАДАЧА.
@@ -56,5 +64,9 @@ public static class AsterTaskPlanner
                 Отвечай по существу. Учитывай контекст, не усложняй простую задачу и не создавай ненужный план.
                 """
         };
+
+        return isShortFollowUp && !string.IsNullOrWhiteSpace(priorUserMessage)
+            ? "КОНТЕКСТ ПРОДОЛЖЕНИЯ: текущее короткое сообщение относится к предыдущей задаче.\\n" + guidance
+            : guidance;
     }
 }
