@@ -265,6 +265,7 @@ public sealed class AsterMemoryIntelligenceTests
     [Theory]
     [InlineData("Мне нравится эта песня из фильма, она очень красивая.")]
     [InlineData("Мне не нравится этот вариант кнопки, он слишком тёмный.")]
+    [InlineData("Я предпочитаю эту песню из фильма, она очень красивая.")]
     public void AdaptiveLearning_DoesNotPromoteOneOffOpinionsToDurablePreferences(string message)
     {
         Assert.Null(AsterAdaptiveLearningService.TryBuildCandidate(message));
