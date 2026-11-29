@@ -53,7 +53,7 @@ public static class AsterConversationContextService
         }
 
         if (assistantIndex < 0)
-            return new AsterConversationContext(false, null, null, current);
+            return new AsterConversationContext(false, false, null, null, current);
 
         var priorUser = "";
         for (var index = assistantIndex - 1; index >= 0; index--)
