@@ -124,7 +124,7 @@ public static class AsterTaskExecutionService
             skipRemoved.CommandText = """
                 UPDATE AsterTaskSteps
                 SET Status = 'Skipped', Result = 'Этап исключён из обновлённого плана.', UpdatedUtc = $now
-                WHERE TaskId = $taskId AND Position > $lastPosition AND Status = 'Pending';
+                WHERE TaskId = $taskId AND $lastPosition > 0 AND Position > $lastPosition AND Status = 'Pending';
                 """;
             skipRemoved.Parameters.AddWithValue("$taskId", taskId);
             skipRemoved.Parameters.AddWithValue("$lastPosition", normalized.Length);
