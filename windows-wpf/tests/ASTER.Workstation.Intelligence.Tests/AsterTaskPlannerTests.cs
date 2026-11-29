@@ -580,4 +580,62 @@ public sealed class AsterTaskPlannerTests
         Assert.Contains("критерий готовности", guidance);
         Assert.Contains("наблюдаемый результат", guidance);
     }
+
+
+    [Fact]
+    public void TaskEngine_ExtractsBoundedNumberedPlanFromAssistantResponse()
+    {
+        const string answer = """
+            План:
+            1. Изучи текущую архитектуру приложения.
+            2. Добавь локальное хранилище задач.
+            3. Проверь сборку и автоматические тесты.
+            Готово: план подготовлен.
+            """;
+
+        var steps = AsterTaskExecutionService.ExtractPlanSteps(answer, "Развивай ASTER.");
+
+        Assert.Equal(3, steps.Count);
+        Assert.Contains("Изучи текущую архитектуру", steps[0]);
+        Assert.DoesNotContain(steps, x => x.StartsWith("Готово:", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public void TaskEngine_UsesGoalFallbackWhenResponseHasNoUsablePlan()
+    {
+        var steps = AsterTaskExecutionService.ExtractPlanSteps(
+            "Я могу помочь с этой задачей.",
+            "Создай и проверь локальный механизм задач.");
+
+        Assert.Single(steps);
+        Assert.Contains("Создай и проверь", steps[0]);
+    }
+
+    [Fact]
+    public void TaskEngine_OnlyRetriesClearlyReadOnlyTools()
+    {
+        Assert.True(AsterTaskExecutionService.IsSafeToRetryReadOnlyTool("read_file"));
+        Assert.True(AsterTaskExecutionService.IsSafeToRetryReadOnlyTool("list_projects"));
+        Assert.True(AsterTaskExecutionService.IsSafeToRetryReadOnlyTool("get_status"));
+
+        Assert.False(AsterTaskExecutionService.IsSafeToRetryReadOnlyTool("create_file"));
+        Assert.False(AsterTaskExecutionService.IsSafeToRetryReadOnlyTool("delete_project"));
+        Assert.False(AsterTaskExecutionService.IsSafeToRetryReadOnlyTool("get_and_delete_record"));
+        Assert.False(AsterTaskExecutionService.IsSafeToRetryReadOnlyTool("execute_command"));
+    }
+
+    [Fact]
+    public void TaskEngine_ProgressDoesNotClaimUnverifiedCompletion()
+    {
+        var snapshot = new AsterTaskSnapshot(
+            17, "Измени проект и проверь результат.",
+            "AwaitingVerification", 3, 2, DateTime.UtcNow);
+
+        var progress = AsterTaskExecutionService.FormatProgress(snapshot);
+
+        Assert.Contains("ожидает проверки фактического результата", progress);
+        Assert.DoesNotContain("успешно завершена", progress);
+        Assert.Contains("этапов: 3", progress);
+        Assert.Contains("действий инструментов: 2", progress);
+    }
 }
