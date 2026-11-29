@@ -1,6 +1,7 @@
 using System.IO;
 using ASTER.Workstation.App;
 using ASTER.Workstation.Data.Database;
+using Microsoft.Data.Sqlite;
 using Xunit;
 
 namespace ASTER.Workstation.Intelligence.Tests;
