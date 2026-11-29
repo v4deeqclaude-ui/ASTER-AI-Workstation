@@ -11,7 +11,10 @@ public enum OllamaConnectionState
     ModelMissing,
     Unavailable,
     ApiError,
-    ConfigurationError
+    ConfigurationError,
+    Starting,
+    NotInstalled,
+    AutoStartFailed
 }
 
 public sealed record OllamaConnectionSnapshot(
@@ -77,6 +80,32 @@ public sealed class OllamaConnectionMonitor : IDisposable
     public async Task CheckNowAsync(CancellationToken cancellationToken = default)
     {
         await CheckOnceAsync(cancellationToken);
+        var snapshot = Current;
+        if (snapshot.State != OllamaConnectionState.Unavailable) return;
+
+        string endpoint;
+        lock (_sync) endpoint = _endpoint;
+        var startResult = await OllamaAutoStarter.TryStartAsync(endpoint, cancellationToken);
+        switch (startResult.Status)
+        {
+            case OllamaAutoStartStatus.Started:
+            case OllamaAutoStartStatus.AnotherStartInProgress:
+            case OllamaAutoStartStatus.Cooldown:
+                Publish(snapshot with { State = OllamaConnectionState.Starting, Message = startResult.Message, LastError = null });
+                break;
+            case OllamaAutoStartStatus.NotInstalled:
+                Publish(snapshot with { State = OllamaConnectionState.NotInstalled, Message = startResult.Message, LastError = startResult.Message });
+                break;
+            case OllamaAutoStartStatus.Failed:
+                Publish(snapshot with { State = OllamaConnectionState.AutoStartFailed, Message = startResult.Message, LastError = startResult.Message });
+                break;
+            case OllamaAutoStartStatus.AlreadyRunning:
+                Publish(snapshot with { Message = startResult.Message });
+                break;
+            case OllamaAutoStartStatus.NotLocal:
+                Publish(snapshot with { Message = snapshot.Message + " " + startResult.Message });
+                break;
+        }
     }
 
     private async Task RunAsync(CancellationToken cancellationToken)
@@ -86,7 +115,7 @@ public sealed class OllamaConnectionMonitor : IDisposable
         {
             try
             {
-                await CheckOnceAsync(cancellationToken);
+                await CheckNowAsync(cancellationToken);
                 failures = Current.IsReady ? 0 : failures + 1;
                 var delay = Current.IsReady
                     ? TimeSpan.FromSeconds(45)
@@ -105,9 +134,10 @@ public sealed class OllamaConnectionMonitor : IDisposable
     private async Task CheckOnceAsync(CancellationToken cancellationToken)
     {
         await _checkGate.WaitAsync(cancellationToken);
+        string endpoint = "";
+        string model = "";
         try
         {
-            string endpoint, model;
             lock (_sync) { endpoint = _endpoint; model = _model; }
             if (!Uri.TryCreate(endpoint.Trim().TrimEnd('/') + "/", UriKind.Absolute, out var baseUri) ||
                 (baseUri.Scheme != Uri.UriSchemeHttp && baseUri.Scheme != Uri.UriSchemeHttps))
@@ -175,23 +205,24 @@ public sealed class OllamaConnectionMonitor : IDisposable
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
         catch (OperationCanceledException)
         {
-            PublishFailure(OllamaConnectionState.Unavailable, "Превышено время ожидания ответа Ollama.");
+            PublishFailure(OllamaConnectionState.Unavailable, "Превышено время ожидания ответа Ollama.", null, endpoint, model);
         }
         catch (HttpRequestException ex)
         {
-            PublishFailure(OllamaConnectionState.Unavailable, "Ollama недоступна. ASTER повторит подключение автоматически.", ex.Message);
+            PublishFailure(OllamaConnectionState.Unavailable, "Ollama недоступна. ASTER повторит подключение автоматически.", ex.Message, endpoint, model);
         }
         catch (Exception ex)
         {
-            PublishFailure(OllamaConnectionState.ApiError, "Не удалось проверить Ollama.", ex.Message);
+            PublishFailure(OllamaConnectionState.ApiError, "Не удалось проверить Ollama.", ex.Message, endpoint, model);
         }
         finally { _checkGate.Release(); }
     }
 
-    private void PublishFailure(OllamaConnectionState state, string message, string? error = null)
+    private void PublishFailure(OllamaConnectionState state, string message, string? error,
+        string endpoint, string model)
     {
         var current = Current;
-        Publish(new OllamaConnectionSnapshot(state, current.Endpoint, current.Model,
+        Publish(new OllamaConnectionSnapshot(state, endpoint, model,
             false, null, current.LastSuccessfulCheck, message, error));
     }
 
@@ -204,19 +235,39 @@ public sealed class OllamaConnectionMonitor : IDisposable
             WorkspaceActivityLog.Write("OLLAMA_MONITOR", snapshot.Message + (snapshot.LastError is null ? "" : " " + snapshot.LastError));
     }
 
-    public void Stop()
+    public async Task StopAsync()
     {
         CancellationTokenSource? lifetime;
-        lock (_sync) { lifetime = _lifetime; _lifetime = null; _loop = null; }
-        if (lifetime is null) return;
-        lifetime.Cancel();
-        lifetime.Dispose();
-        WorkspaceActivityLog.Write("OLLAMA_MONITOR", "Фоновый мониторинг Ollama остановлен.");
+        Task? loop;
+        lock (_sync)
+        {
+            lifetime = _lifetime;
+            loop = _loop;
+            if (lifetime is null) return;
+            lifetime.Cancel();
+        }
+
+        try
+        {
+            if (loop is not null) await loop;
+        }
+        catch (OperationCanceledException) { }
+        finally
+        {
+            lock (_sync)
+            {
+                if (ReferenceEquals(_lifetime, lifetime))
+                {
+                    _lifetime = null;
+                    _loop = null;
+                }
+            }
+            lifetime.Dispose();
+            WorkspaceActivityLog.Write("OLLAMA_MONITOR", "Фоновый мониторинг Ollama остановлен.");
+        }
     }
 
-    public void Dispose()
-    {
-        Stop();
-        _checkGate.Dispose();
-    }
+    public void Stop() => _ = StopAsync();
+
+    public void Dispose() => Stop();
 }
