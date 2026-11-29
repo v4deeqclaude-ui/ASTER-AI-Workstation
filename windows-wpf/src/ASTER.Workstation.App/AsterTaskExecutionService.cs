@@ -387,10 +387,10 @@ public static class AsterTaskExecutionService
         await using var command = connection.CreateCommand();
         command.CommandText = """
             UPDATE AsterTaskRuns
-            SET Status = CASE WHEN Status = 'AwaitingApproval'
-                THEN 'AwaitingApproval' ELSE 'InProgress' END,
+            SET Status = CASE WHEN Status IN ('AwaitingApproval', 'AwaitingVerification', 'Blocked', 'Failed')
+                THEN Status ELSE 'InProgress' END,
                 UpdatedUtc = $now
-            WHERE Id = $taskId AND Status NOT IN ('Completed', 'Cancelled');
+            WHERE Id = $taskId AND Status NOT IN ('Completed', 'Cancelled', 'Blocked', 'Failed');
             """;
         command.Parameters.AddWithValue("$taskId", taskId);
         command.Parameters.AddWithValue("$now", DateTime.UtcNow.ToString("O"));
@@ -531,17 +531,21 @@ public static class AsterTaskExecutionService
         string? result = null,
         CancellationToken cancellationToken = default)
     {
-        var allowed = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        var allowed = new[]
         {
             "Pending", "InProgress", "AwaitingApproval", "AwaitingVerification",
             "Blocked", "Completed", "Skipped"
         };
-        if (!allowed.Contains(status))
+        var normalizedStatus = allowed.FirstOrDefault(value =>
+            string.Equals(value, status, StringComparison.OrdinalIgnoreCase));
+        if (normalizedStatus is null)
             throw new ArgumentException("Недопустимый статус этапа задачи.", nameof(status));
 
         await using var connection = database.CreateConnection();
         await connection.OpenAsync(cancellationToken);
+        using var transaction = connection.BeginTransaction();
         await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
         command.CommandText = """
             UPDATE AsterTaskSteps
             SET Status = $status, Result = $result, UpdatedUtc = $now
@@ -549,13 +553,13 @@ public static class AsterTaskExecutionService
             """;
         command.Parameters.AddWithValue("$taskId", taskId);
         command.Parameters.AddWithValue("$position", position);
-        command.Parameters.AddWithValue("$status", status);
+        command.Parameters.AddWithValue("$status", normalizedStatus);
         command.Parameters.AddWithValue("$result", string.IsNullOrWhiteSpace(result) ? DBNull.Value : SanitizeStoredText(result, 500));
         command.Parameters.AddWithValue("$now", DateTime.UtcNow.ToString("O"));
         var changed = await command.ExecuteNonQueryAsync(cancellationToken);
         if (changed == 0) throw new InvalidOperationException("Этап задачи не найден.");
 
-        var taskStatus = status switch
+        var taskStatus = normalizedStatus switch
         {
             "Blocked" => "Blocked",
             "AwaitingApproval" => "AwaitingApproval",
@@ -564,6 +568,7 @@ public static class AsterTaskExecutionService
             _ => "InProgress"
         };
         await using var updateTask = connection.CreateCommand();
+        updateTask.Transaction = transaction;
         updateTask.CommandText = """
             UPDATE AsterTaskRuns
             SET Status = CASE
@@ -580,9 +585,9 @@ public static class AsterTaskExecutionService
         updateTask.Parameters.AddWithValue("$status", taskStatus);
         updateTask.Parameters.AddWithValue("$now", DateTime.UtcNow.ToString("O"));
         await updateTask.ExecuteNonQueryAsync(cancellationToken);
+        transaction.Commit();
 
-        if (status.Equals("Completed", StringComparison.OrdinalIgnoreCase) ||
-            status.Equals("Skipped", StringComparison.OrdinalIgnoreCase))
+        if (normalizedStatus is "Completed" or "Skipped")
             await TryCompleteTaskAsync(database, taskId, cancellationToken);
     }
 
@@ -679,7 +684,7 @@ public static class AsterTaskExecutionService
         await using var update = connection.CreateCommand();
         update.CommandText = """
             UPDATE AsterTaskRuns SET Status = 'Completed', UpdatedUtc = $now
-            WHERE Id = $taskId AND Status NOT IN ('Blocked', 'AwaitingApproval', 'Cancelled');
+            WHERE Id = $taskId AND Status NOT IN ('Blocked', 'Failed', 'AwaitingApproval', 'Cancelled');
             """;
         update.Parameters.AddWithValue("$taskId", taskId);
         update.Parameters.AddWithValue("$now", DateTime.UtcNow.ToString("O"));
