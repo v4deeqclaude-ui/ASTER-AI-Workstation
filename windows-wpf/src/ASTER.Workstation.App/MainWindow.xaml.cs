@@ -230,6 +230,15 @@ public partial class MainWindow : Window
         WorkspaceActivityLog.Write("NAVIGATION", "Открыт раздел «Проекты».");
     }
 
+    private void Blender_Click(object sender, RoutedEventArgs e)
+    {
+        SetActiveNavigation(NavBlender);
+        HomePage.Visibility = Visibility.Collapsed;
+        EmbeddedPage.Content = new BlenderWorkspaceControl(_database, ProjectsList.SelectedItem as ProjectEntry);
+        EmbeddedPage.Visibility = Visibility.Visible;
+        WorkspaceActivityLog.Write("NAVIGATION", "Открыта Blender Workbench с локальным каталогом 3D-ресурсов и ограниченным Blender MCP.");
+    }
+
     private void Unity_Click(object sender, RoutedEventArgs e)
     {
         SetActiveNavigation(NavUnity);
@@ -367,7 +376,7 @@ public partial class MainWindow : Window
 
     private void SetActiveNavigation(Button active)
     {
-        var buttons = new[] { NavHome, NavMyApplications, NavProjects, NavUnity, NavGitHub, NavPlugin, NavSkill, NavMemory, NavPhoto, NavVideo, NavMusic, NavApplications, NavSettings };
+        var buttons = new[] { NavHome, NavMyApplications, NavProjects, NavUnity, NavBlender, NavGitHub, NavPlugin, NavSkill, NavMemory, NavPhoto, NavVideo, NavMusic, NavApplications, NavSettings };
         foreach (var button in buttons)
         {
             button.Background = button == active

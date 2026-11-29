@@ -20,6 +20,7 @@
                     <Button x:Name="NavMyApplications" Content="▣   Мои приложения" HorizontalContentAlignment="Left" Background="Transparent" BorderThickness="0" Margin="0,0,0,5" Click="MyApplications_Click" />
                     <Button x:Name="NavProjects" Content="▤   Проекты" HorizontalContentAlignment="Left" Background="Transparent" BorderThickness="0" Margin="0,0,0,5" Click="Projects_Click" />
                     <Button x:Name="NavUnity" Content="⬡   UNITY" HorizontalContentAlignment="Left" Background="Transparent" BorderThickness="0" Margin="0,0,0,5" Click="Unity_Click" />
+                    <Button x:Name="NavBlender" Content="◇   BLENDER" HorizontalContentAlignment="Left" Background="Transparent" BorderThickness="0" Margin="0,0,0,5" Click="Blender_Click" />
                     <Button x:Name="NavGitHub" Content="⌘   GITHUB" HorizontalContentAlignment="Left" Background="Transparent" BorderThickness="0" Margin="0,0,0,5" Click="GitHub_Click" />
                     <Button x:Name="NavPlugin" Content="⛓   PLUGIN" HorizontalContentAlignment="Left" Background="Transparent" BorderThickness="0" Margin="0,0,0,5" Click="Plugin_Click" />
                     <Button x:Name="NavSkill" Content="✧   SKILL" HorizontalContentAlignment="Left" Background="Transparent" BorderThickness="0" Margin="0,0,0,5" Click="Skill_Click" />
