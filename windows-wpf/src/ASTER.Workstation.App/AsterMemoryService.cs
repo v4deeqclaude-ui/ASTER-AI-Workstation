@@ -268,6 +268,46 @@ public static class AsterMemoryService
         return normalized;
     }
 
+
+    public static async Task<int> BackfillMissingEmbeddingsAsync(
+        SqliteDatabase database, string endpoint, string embeddingModel, int batchSize = 2)
+    {
+        if (string.IsNullOrWhiteSpace(embeddingModel)) return 0;
+        var missing = (await GetAllAsync(database))
+            .Where(item => string.IsNullOrWhiteSpace(item.EmbeddingJson))
+            .Take(Math.Clamp(batchSize, 1, 5))
+            .ToList();
+
+        var updated = 0;
+        foreach (var item in missing)
+        {
+            float[] vector;
+            try
+            {
+                vector = await OllamaEmbeddingClient.GetEmbeddingAsync(endpoint, embeddingModel, item.Fact);
+            }
+            catch
+            {
+                break;
+            }
+
+            await using var connection = database.CreateConnection();
+            await connection.OpenAsync();
+            await using var command = connection.CreateCommand();
+            command.CommandText = """
+                UPDATE AsterMemories
+                SET EmbeddingJson=$embedding, EmbeddingModel=$model
+                WHERE Id=$id AND EmbeddingJson IS NULL;
+                """;
+            command.Parameters.AddWithValue("$embedding", System.Text.Json.JsonSerializer.Serialize(vector));
+            command.Parameters.AddWithValue("$model", embeddingModel);
+            command.Parameters.AddWithValue("$id", item.Id);
+            updated += await command.ExecuteNonQueryAsync();
+        }
+
+        return updated;
+    }
+
     public static async Task DeleteAsync(SqliteDatabase database, long id)
     {
         await using var connection = database.CreateConnection();
@@ -284,7 +324,7 @@ public static class AsterMemoryService
         await using var connection = database.CreateConnection();
         await connection.OpenAsync();
         await using var command = connection.CreateCommand();
-        command.CommandText = "UPDATE AsterMemories SET Fact=$fact, NormalizedFact=$normalized, Category=$category, UpdatedUtc=$now WHERE Id=$id;";
+        command.CommandText = "UPDATE AsterMemories SET Fact=$fact, NormalizedFact=$normalized, Category=$category, UpdatedUtc=$now, EmbeddingJson=NULL, EmbeddingModel=NULL WHERE Id=$id;";
         command.Parameters.AddWithValue("$fact", fact.Trim());
         command.Parameters.AddWithValue("$normalized", fact.Trim().ToLowerInvariant());
         command.Parameters.AddWithValue("$category", category.Trim());
