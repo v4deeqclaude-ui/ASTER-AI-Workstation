@@ -883,11 +883,19 @@ public partial class ChatWindow : UserControl
         }
         catch (HttpRequestException ex)
         {
-            WorkspaceActivityLog.Write("OLLAMA_RECOVERY", "Соединение прервалось во время запроса. Выполняется одна повторная проверка: " + ex.Message);
-            await monitor.CheckNowAsync();
-            if (!monitor.Current.IsReady) throw;
+            WorkspaceActivityLog.Write("OLLAMA_RECOVERY", "Соединение прервалось во время запроса. Выполняется восстановление перед единственным повтором: " + ex.Message);
+            for (var attempt = 1; attempt <= 3; attempt++)
+            {
+                await monitor.CheckNowAsync(cancellationToken);
+                if (monitor.Current.IsReady) break;
+                StatusText.Text = $"Соединение потеряно. Восстанавливаем его ({attempt}/3)…";
+                if (attempt < 3)
+                    await Task.Delay(TimeSpan.FromSeconds(attempt * 3), cancellationToken);
+            }
+            if (!monitor.Current.IsReady)
+                throw new InvalidOperationException("Соединение с Ollama не восстановлено. Сообщение сохранено в истории; попробуй отправить его ещё раз.");
             StatusText.Text = "Соединение восстановлено. Повторяем запрос один раз…";
-            return await OllamaChatClient.SendAsync(endpoint, model, history);
+            return await OllamaChatClient.SendAsync(endpoint, model, history, cancellationToken);
         }
     }
 
