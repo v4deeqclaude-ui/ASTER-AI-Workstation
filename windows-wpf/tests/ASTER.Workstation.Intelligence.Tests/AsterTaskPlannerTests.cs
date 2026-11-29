@@ -58,6 +58,16 @@ public sealed class AsterTaskPlannerTests
     }
 
     [Fact]
+    public void Planner_TreatsComparisonAsAnActionableRequest()
+    {
+        var guidance = AsterTaskPlanner.BuildGuidance(
+            "CHAT",
+            "Сравни локальную Qwen и облачную модель по скорости и качеству.");
+
+        Assert.Contains("ПРАКТИЧЕСКОЕ ДЕЙСТВИЕ", guidance);
+    }
+
+    [Fact]
     public void IntentAnalyzer_PreservesPriorIntentForShortFollowUp()
     {
         var result = AsterIntentAnalyzer.Analyze("давай", "Исправь ошибку запуска приложения.");
