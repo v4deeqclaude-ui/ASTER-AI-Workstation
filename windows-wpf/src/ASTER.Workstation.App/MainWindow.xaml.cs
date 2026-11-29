@@ -302,9 +302,9 @@ public partial class MainWindow : Window
     {
         SetActiveNavigation(NavMusic);
         HomePage.Visibility = Visibility.Collapsed;
-        EmbeddedPage.Content = new MusicWorkspaceControl();
+        EmbeddedPage.Content = new MusicWorkspaceControl(_database);
         EmbeddedPage.Visibility = Visibility.Visible;
-        WorkspaceActivityLog.Write("NAVIGATION", "Открыта музыкальная мастерская ASTER с FL Studio Connector.");
+        WorkspaceActivityLog.Write("NAVIGATION", "Открыта музыкальная мастерская ASTER: FL Studio Connector и отдельный ИИ-чат музыканта.");
     }
 
     private void OpenAiWorkspace(string key, string title, string prompt)
