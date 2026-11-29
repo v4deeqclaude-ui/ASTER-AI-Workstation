@@ -257,7 +257,21 @@ public partial class ChatWindow : UserControl
 
         WorkspaceActivityLog.Write("CHAT", $"Отправлено сообщение в раздел «{_sectionTitle}» (символов: {promptText.Length}, вложений: {_attachments.Count}).");
         AddMessage("user", string.IsNullOrWhiteSpace(text) ? "Материалы: " + string.Join(", ", _attachments.Select(Path.GetFileName)) : text);
-        await SaveMessageAsync("user", promptText);
+        try
+        {
+            await SaveMessageAsync("user", promptText);
+        }
+        catch (Exception saveError)
+        {
+            StatusText.Text = "Не удалось сохранить сообщение в локальную историю.";
+            AddMessage("system", "Сообщение не отправлено: не удалось сохранить его в истории. " + saveError.Message);
+            WorkspaceActivityLog.Write("ERROR", "Не удалось сохранить сообщение перед отправкой: " + saveError.Message);
+            _sending = false;
+            SendButton.IsEnabled = true;
+            MessageInput.IsEnabled = true;
+            MessageInput.Focus();
+            return;
+        }
         try
         {
             float[]? capturedEmbedding = null;
