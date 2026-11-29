@@ -4,7 +4,7 @@ namespace ASTER.Workstation.App;
 
 /// <summary>
 /// Evidence-oriented response checks with one bounded local correction attempt.
-—
+///
 /// The guard never treats its own review as proof that an external action succeeded.
 /// </summary>
 public sealed record AsterResponseReview(
