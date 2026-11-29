@@ -44,6 +44,47 @@ public sealed class AsterConversationContextServiceTests
     }
 
     [Fact]
+    public void Analyze_ResolvesDetailedAnswerToClarificationAndKeepsOriginalGoal()
+    {
+        const string goal = "Удали старые записи из локальной базы.";
+        var history = new List<(string Role, string Content)>
+        {
+            ("user", goal),
+            ("assistant", "По какому критерию определить старые записи?"),
+            ("user", "все записи старше года")
+        };
+
+        var context = AsterConversationContextService.Analyze(history, "все записи старше года");
+        var reasoning = AsterReasoningService.Analyze("CHAT", "все записи старше года", context.PriorUserMessage);
+
+        Assert.True(context.IsFollowUp);
+        Assert.False(context.IsNegativeReply);
+        Assert.Equal(goal, context.PriorUserMessage);
+        Assert.True(reasoning.IsFollowUp);
+        Assert.True(reasoning.RequiresApproval);
+        Assert.False(reasoning.RequiresClarification);
+        Assert.Contains("старше года", reasoning.Goal);
+        Assert.Contains("КОНТЕКСТ ПРОДОЛЖЕНИЯ",
+            AsterTaskPlanner.BuildGuidance("CHAT", "все записи старше года", context.PriorUserMessage));
+    }
+
+    [Fact]
+    public void Analyze_DoesNotTreatNegativeClarificationAsRefusal()
+    {
+        var history = new List<(string Role, string Content)>
+        {
+            ("user", "Удали старые записи."),
+            ("assistant", "По какому критерию определить старые записи?"),
+            ("user", "нет, все записи старше года")
+        };
+
+        var context = AsterConversationContextService.Analyze(history, "нет, все записи старше года");
+
+        Assert.True(context.IsFollowUp);
+        Assert.False(context.IsNegativeReply);
+    }
+
+    [Fact]
     public void Analyze_PreservesNegativeReplyToAssistantQuestion()
     {
         var history = new List<(string Role, string Content)>
