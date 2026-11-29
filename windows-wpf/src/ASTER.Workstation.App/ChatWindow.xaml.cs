@@ -278,6 +278,19 @@ public partial class ChatWindow : UserControl
                 WorkspaceActivityLog.Write("MEMORY", "Семантический поиск недоступен; используется обычный поиск: " + embeddingError.Message);
             }
 
+            if (queryEmbedding is not null)
+            {
+                try
+                {
+                    await AsterMemoryService.BackfillMissingEmbeddingsAsync(
+                        _database, settings.OllamaEndpoint, settings.OllamaEmbeddingModel, 1);
+                }
+                catch (Exception backfillError)
+                {
+                    WorkspaceActivityLog.Write("MEMORY", "Не удалось дополнить семантические векторы старых воспоминаний: " + backfillError.Message);
+                }
+            }
+
             var memories = await AsterMemoryService.SearchAsync(
                 _database, memoryQuery, 6, _workspaceKey, queryEmbedding, settings.OllamaEmbeddingModel);
             var intelligencePrompt = AsterIntelligenceService.BuildSystemPrompt(
