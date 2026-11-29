@@ -436,6 +436,22 @@ public partial class ChatWindow : UserControl
                 providerDescription = $"Локальная Qwen · {settings.OllamaModel}";
             }
             var qualityFindings = AsterResponseQualityGuard.Analyze(answer);
+            if (qualityFindings.Count > 0)
+            {
+                try
+                {
+                    var review = await AsterResponseQualityGuard.ReviewAndCorrectAsync(
+                        settings.OllamaEndpoint, settings.OllamaModel, history, answer);
+                    answer = review.Answer;
+                    qualityFindings = review.Findings;
+                    if (review.WasCorrected)
+                        WorkspaceActivityLog.Write("QUALITY_GUARD", "Локальная самопроверка исправила обнаруженные несоответствия до отправки ответа.");
+                }
+                catch (Exception reviewError)
+                {
+                    WorkspaceActivityLog.Write("QUALITY_GUARD", "Автоматическая коррекция не удалась; исходный ответ сохранён: " + reviewError.Message);
+                }
+            }
             foreach (var finding in qualityFindings)
                 WorkspaceActivityLog.Write("QUALITY_GUARD", finding);
 
