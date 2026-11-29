@@ -1,10 +1,10 @@
 using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Headers;
+using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using System.Net.Sockets;
 
 namespace ASTER.Workstation.App;
 
@@ -38,7 +38,6 @@ internal static class GitHubOAuthClient
         var state = Base64Url(RandomNumberGenerator.GetBytes(32));
         var verifier = Base64Url(RandomNumberGenerator.GetBytes(32));
         var challenge = Base64Url(SHA256.HashData(Encoding.ASCII.GetBytes(verifier)));
-
         var authorize = "https://github.com/login/oauth/authorize?" + BuildQuery(new Dictionary<string, string>
         {
             ["client_id"] = ClientId,
@@ -51,7 +50,6 @@ internal static class GitHubOAuthClient
         status("Открываем GitHub. Войди в аккаунт и подтверди доступ ASTER…");
         Process.Start(new ProcessStartInfo(authorize) { UseShellExecute = true });
 
-        using var registration = cancellationToken.Register(() => { try { listener.Stop(); } catch { } });
         using var client = await listener.AcceptTcpClientAsync(cancellationToken);
         var stream = client.GetStream();
         using var reader = new StreamReader(stream, Encoding.ASCII, false, 1024, true);
@@ -59,9 +57,11 @@ internal static class GitHubOAuthClient
         string? header;
         do { header = await reader.ReadLineAsync(cancellationToken); } while (!string.IsNullOrEmpty(header));
         if (string.IsNullOrWhiteSpace(requestLine)) throw new InvalidOperationException("GitHub вернул пустой callback.");
+
         var parts = requestLine.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         if (parts.Length < 2 || !parts[1].StartsWith("/github/callback?", StringComparison.Ordinal))
             throw new InvalidOperationException("Получен неожиданный адрес возврата GitHub.");
+
         var query = ParseQuery(parts[1]);
         var returnedState = query.GetValueOrDefault("state");
         var code = query.GetValueOrDefault("code");
@@ -77,50 +77,37 @@ internal static class GitHubOAuthClient
             await WriteCallbackResponseAsync(stream, "Проверка безопасности не пройдена. Вернись в ASTER.", cancellationToken);
             throw new InvalidOperationException("Ответ GitHub не прошёл проверку безопасности (state).");
         }
-        await WriteCallbackResponseAsync(stream, "GitHub подключён к ASTER. Можно закрыть это окно и вернуться в приложение.", cancellationToken);
 
-            status("Получен ответ GitHub. Завершаем защищённый обмен токена…");
-            using var tokenRequest = new HttpRequestMessage(HttpMethod.Post, "https://github.com/login/oauth/access_token")
-            {
-                Content = new FormUrlEncodedContent(new Dictionary<string, string>
-                {
-                    ["client_id"] = ClientId,
-                    ["client_secret"] = clientSecret,
-                    ["code"] = code,
-                    ["redirect_uri"] = RedirectUri,
-                    ["code_verifier"] = verifier
-                })
-            };
-            tokenRequest.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
-            using var tokenResponse = await Http.SendAsync(tokenRequest, cancellationToken);
-            var json = await tokenResponse.Content.ReadAsStringAsync(cancellationToken);
-            tokenResponse.EnsureSuccessStatusCode();
-            using var document = JsonDocument.Parse(json);
-            var root = document.RootElement;
-            if (root.TryGetProperty("error", out var errorValue))
-                throw new InvalidOperationException("GitHub не выдал токен: " + errorValue.GetString());
-            if (!root.TryGetProperty("access_token", out var access))
-                throw new InvalidOperationException("GitHub не вернул токен доступа.");
+        await WriteCallbackResponseAsync(stream, "GitHub вернул управление ASTER. Можно закрыть это окно.", cancellationToken);
+        status("Получен ответ GitHub. Завершаем защищённый обмен токена…");
 
-            var tokens = new StoredTokens(access.GetString()!,
-                root.TryGetProperty("refresh_token", out var refresh) ? refresh.GetString() : null,
-                DateTime.UtcNow.AddSeconds(root.TryGetProperty("expires_in", out var expires) ? expires.GetInt32() : 28800));
-            DpapiStore.Save(TokenPath, Encoding.UTF8.GetBytes(JsonSerializer.Serialize(tokens)));
-            return await GetUserLoginAsync(cancellationToken);
-        }
-        catch
+        using var tokenRequest = new HttpRequestMessage(HttpMethod.Post, "https://github.com/login/oauth/access_token")
         {
-            try
+            Content = new FormUrlEncodedContent(new Dictionary<string, string>
             {
-                var fail = Encoding.UTF8.GetBytes("<!doctype html><meta charset='utf-8'><body style='font:16px Segoe UI;padding:40px'>Не удалось подключить GitHub. Вернись в ASTER и проверь сообщение об ошибке.</body>");
-                response.ContentType = "text/html; charset=utf-8";
-                response.ContentLength64 = fail.Length;
-                await response.OutputStream.WriteAsync(fail, CancellationToken.None);
-                response.Close();
-            }
-            catch { }
-            throw;
-        }
+                ["client_id"] = ClientId,
+                ["client_secret"] = clientSecret,
+                ["code"] = code,
+                ["redirect_uri"] = RedirectUri,
+                ["code_verifier"] = verifier
+            })
+        };
+        tokenRequest.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+        using var tokenResponse = await Http.SendAsync(tokenRequest, cancellationToken);
+        var json = await tokenResponse.Content.ReadAsStringAsync(cancellationToken);
+        tokenResponse.EnsureSuccessStatusCode();
+        using var document = JsonDocument.Parse(json);
+        var root = document.RootElement;
+        if (root.TryGetProperty("error", out var errorValue))
+            throw new InvalidOperationException("GitHub не выдал токен: " + errorValue.GetString());
+        if (!root.TryGetProperty("access_token", out var access))
+            throw new InvalidOperationException("GitHub не вернул токен доступа.");
+
+        var tokens = new StoredTokens(access.GetString()!,
+            root.TryGetProperty("refresh_token", out var refresh) ? refresh.GetString() : null,
+            DateTime.UtcNow.AddSeconds(root.TryGetProperty("expires_in", out var expires) ? expires.GetInt32() : 28800));
+        DpapiStore.Save(TokenPath, Encoding.UTF8.GetBytes(JsonSerializer.Serialize(tokens)));
+        return await GetUserLoginAsync(cancellationToken);
     }
 
     public static async Task<string> GetUserLoginAsync(CancellationToken cancellationToken = default)
