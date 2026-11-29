@@ -5,6 +5,39 @@ namespace ASTER.Workstation.Intelligence.Tests;
 
 public sealed class AsterTaskPlannerTests
 {
+
+    [Fact]
+    public void ActionVerification_DistinguishesResponseFromConfirmedSuccess()
+    {
+        Assert.Equal(AsterActionStatus.ResponseReceived,
+            AsterActionVerification.Classify(isError: false, hasPayload: true));
+        Assert.Contains("не доказывает", AsterActionVerification.FormatForModel(
+            AsterActionStatus.ResponseReceived, "Команда принята"));
+    }
+
+    [Fact]
+    public void ActionVerification_RejectsExplicitToolErrors()
+    {
+        Assert.Equal(AsterActionStatus.Failed,
+            AsterActionVerification.Classify(isError: true, hasPayload: true));
+        Assert.Contains("FAILED", AsterActionVerification.FormatForModel(
+            AsterActionStatus.Failed, "ошибка сервера"));
+    }
+
+    [Fact]
+    public void ActionVerification_MarksEmptyToolResultAsUnverified()
+    {
+        Assert.Equal(AsterActionStatus.Unverified,
+            AsterActionVerification.Classify(isError: false, hasPayload: false));
+    }
+
+    [Fact]
+    public void ActionVerification_DoesNotTreatUnexecutedActionAsSuccess()
+    {
+        Assert.Contains("NOT_EXECUTED", AsterActionVerification.FormatForModel(
+            AsterActionStatus.NotExecuted, "Пользователь отклонил действие"));
+    }
+
     [Fact]
     public void ShortContinueMessage_InheritsPreviousMultiStepTask()
     {
