@@ -236,15 +236,11 @@ public partial class ChatWindow : UserControl
         {
             var history = await ReadRecentMessagesAsync(24);
             var memories = await AsterMemoryService.SearchAsync(_database, text, 6);
+            var intelligencePrompt = AsterIntelligenceService.BuildSystemPrompt(
+                _workspaceKey, _sectionTitle, _systemPrompt, memories);
+            history.Insert(0, ("system", intelligencePrompt));
             if (memories.Count > 0)
-            {
-                var memoryContext = "РЕЛЕВАНТНЫЕ ВОСПОМИНАНИЯ ASTER (локальные записи; используй только если они относятся к вопросу):\\n" +
-                    string.Join("\\n", memories.Select(x => "• " + x.Fact));
-                history.Insert(0, ("system", memoryContext));
                 await AsterMemoryService.MarkUsedAsync(_database, memories.Select(x => x.Id));
-            }
-            if (!string.IsNullOrWhiteSpace(_systemPrompt))
-                history.Insert(0, ("system", _systemPrompt));
 
             if (_workspaceKey == "MUSIC" && TryExecuteMusicCommand(text, out var directResponse))
             {
