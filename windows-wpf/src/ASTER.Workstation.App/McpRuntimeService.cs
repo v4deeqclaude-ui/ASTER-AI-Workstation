@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.IO;
 using System.Net.Http;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -207,9 +208,12 @@ internal static class McpRuntimeService
     private static IReadOnlyList<JsonObject> CloneTools(IEnumerable<JsonObject> tools) =>
         tools.Select(tool => (JsonObject)tool.DeepClone()).ToArray();
 
-    private static string BuildToolCatalogCacheKey(McpServerEntry server) =>
-        string.Join("|", server.Name ?? "", server.Endpoint ?? "", server.TransportType ?? "",
+    private static string BuildToolCatalogCacheKey(McpServerEntry server)
+    {
+        var identity = string.Join("|", server.Name ?? "", server.Endpoint ?? "", server.TransportType ?? "",
             server.Command ?? "", server.Arguments ?? "", server.EnvironmentVariables ?? "");
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(identity)));
+    }
 
     private static async Task<string> CallToolAsync(
         McpServerEntry server, string toolName, JsonObject arguments,
