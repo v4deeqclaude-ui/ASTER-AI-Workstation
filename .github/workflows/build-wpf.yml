@@ -23,6 +23,7 @@ on:
       - feature/aster-advanced-reasoning-1.0
       - feature/aster-autonomous-task-engine-1.0
       - feature/aster-self-review-loop-1.0
+      - feature/aster-flstudio-control-1.0
     paths:
       - 'windows-wpf/**'
       - 'services/ASTER.Connect/**'
