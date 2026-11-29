@@ -35,7 +35,7 @@ public static class AsterReasoningService
         "удали", "удалить", "очисти", "очистить", "сбрось", "сбросить",
         "перезапиши", "перезаписать", "замени", "заменить", "опубликуй",
         "опубликовать", "отправь", "отправить", "оплати", "оплатить",
-        "купи", "купить", "слий", "слить", "merge", "deploy", "drop table"
+        "купи", "купить", "слий", "слить", "объедини", "объединить", "merge", "deploy", "drop table"
     };
 
     private static readonly string[] NegatedRiskPhrases =
@@ -277,8 +277,24 @@ public static class AsterReasoningService
             lower.Contains("купить", StringComparison.Ordinal);
         if (isPayment && !lower.Contains("€", StringComparison.Ordinal) &&
             !lower.Contains("$", StringComparison.Ordinal) &&
-            !Regex.IsMatch(lower, @"\b\d+(?:[.,]\d{1,2})?\s*(?:eur|usd|руб|рублей)\b"))
+            !Regex.IsMatch(lower, @"\b\d+(?:[.,]\d{1,2})?\s*(?:eur|usd|евро|руб|рублей)\b"))
             missing.Add("Укажи допустимую сумму или бюджет; финансовое действие всё равно потребует отдельного подтверждения.");
+
+        var isMerge = lower.Contains("merge", StringComparison.Ordinal) ||
+            lower.Contains("слей", StringComparison.Ordinal) ||
+            lower.Contains("объедини", StringComparison.Ordinal);
+        var hasMergeDestination = new[] { "в main", "в основную ветку", "в ветку", "в репозитор" }
+            .Any(marker => lower.Contains(marker, StringComparison.Ordinal));
+        if (isMerge && !hasMergeDestination)
+            missing.Add("Укажи целевую ветку или репозиторий для объединения.");
+
+        var isDeploy = lower.Contains("deploy", StringComparison.Ordinal) ||
+            lower.Contains("разверни", StringComparison.Ordinal) ||
+            lower.Contains("развернуть", StringComparison.Ordinal);
+        var hasEnvironment = new[] { "production", "staging", "на сервер", "на хостинг", "локально" }
+            .Any(marker => lower.Contains(marker, StringComparison.Ordinal));
+        if (isDeploy && !hasEnvironment)
+            missing.Add("Укажи целевую среду или сервер для развёртывания.");
 
         return missing.Distinct(StringComparer.OrdinalIgnoreCase).Take(4).ToArray();
     }
