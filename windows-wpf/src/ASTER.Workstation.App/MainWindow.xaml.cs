@@ -230,6 +230,15 @@ public partial class MainWindow : Window
         WorkspaceActivityLog.Write("NAVIGATION", "Открыт раздел «Проекты».");
     }
 
+    private void Unity_Click(object sender, RoutedEventArgs e)
+    {
+        SetActiveNavigation(NavUnity);
+        HomePage.Visibility = Visibility.Collapsed;
+        EmbeddedPage.Content = new UnityWorkspaceControl(_database, ProjectsList.SelectedItem as ProjectEntry);
+        EmbeddedPage.Visibility = Visibility.Visible;
+        WorkspaceActivityLog.Write("NAVIGATION", "Открыта Unity Workbench с локальным анализом проекта и ограниченным Unity MCP.");
+    }
+
     private void MyApplications_Click(object sender, RoutedEventArgs e)
     {
         SetActiveNavigation(NavMyApplications);
@@ -358,7 +367,7 @@ public partial class MainWindow : Window
 
     private void SetActiveNavigation(Button active)
     {
-        var buttons = new[] { NavHome, NavMyApplications, NavProjects, NavGitHub, NavPlugin, NavSkill, NavMemory, NavPhoto, NavVideo, NavMusic, NavApplications, NavSettings };
+        var buttons = new[] { NavHome, NavMyApplications, NavProjects, NavUnity, NavGitHub, NavPlugin, NavSkill, NavMemory, NavPhoto, NavVideo, NavMusic, NavApplications, NavSettings };
         foreach (var button in buttons)
         {
             button.Background = button == active
