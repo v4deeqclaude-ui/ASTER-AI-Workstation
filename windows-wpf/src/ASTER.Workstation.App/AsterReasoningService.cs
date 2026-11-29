@@ -269,7 +269,7 @@ public static class AsterReasoningService
         var isPublish = lower.Contains("опубликуй", StringComparison.Ordinal) ||
             lower.Contains("опубликовать", StringComparison.Ordinal) ||
             lower.Contains("publish", StringComparison.Ordinal);
-        var hasDestination = new[] { "в github", "на github", "в репозитор", "на сайте", "в канал", "в магазин", "в облако" }
+        var hasDestination = new[] { "в github", "на github", "в репозитор", "на сайте", "на youtube", "в discord", "в канал", "в магазин", "в облако" }
             .Any(marker => lower.Contains(marker, StringComparison.Ordinal));
         if (isPublish && !hasDestination)
             missing.Add("Укажи место или площадку публикации.");
@@ -277,7 +277,7 @@ public static class AsterReasoningService
         var isSend = lower.Contains("отправь", StringComparison.Ordinal) ||
             lower.Contains("отправить", StringComparison.Ordinal) ||
             lower.Contains("send", StringComparison.Ordinal);
-        var hasRecipient = new[] { "кому", "получател", "на адрес", "в чат", "в канал", "в telegram", "в discord", "to ", "recipient", "email" }
+        var hasRecipient = new[] { "кому", "получател", "на адрес", "в чат", "в канал", "в telegram", "в discord", "мне", "на почту", "на email", "to ", "recipient", "email" }
             .Any(marker => lower.Contains(marker, StringComparison.Ordinal));
         if (isSend && !hasRecipient)
             missing.Add("Укажи получателя или канал отправки.");
