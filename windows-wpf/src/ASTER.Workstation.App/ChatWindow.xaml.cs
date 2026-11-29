@@ -29,6 +29,7 @@ public partial class ChatWindow : UserControl
     private readonly string? _mcpServerNameFilter;
     private string _additionalWorkspaceContext = "";
     private bool _sending;
+    private CancellationTokenSource? _sendCancellation;
     private readonly List<string> _attachments = new();
 
     public ChatWindow(
@@ -199,6 +200,14 @@ public partial class ChatWindow : UserControl
 
     private async void Send_Click(object sender, RoutedEventArgs e) => await SendMessageAsync();
 
+    private void CancelSend_Click(object sender, RoutedEventArgs e)
+    {
+        if (_sendCancellation is null) return;
+        CancelButton.IsEnabled = false;
+        StatusText.Text = "Отменяем текущий запрос…";
+        _sendCancellation.Cancel();
+    }
+
     private async void MessageInput_KeyDown(object sender, KeyEventArgs e)
     {
         if (e.Key == Key.Enter && (Keyboard.Modifiers & ModifierKeys.Shift) == 0)
@@ -257,7 +266,7 @@ public partial class ChatWindow : UserControl
                 try
                 {
                     capturedEmbedding = await OllamaEmbeddingClient.GetEmbeddingAsync(
-                        settings.OllamaEndpoint, settings.OllamaEmbeddingModel, text);
+                        settings.OllamaEndpoint, settings.OllamaEmbeddingModel, text, cancellationToken);
                 }
                 catch (Exception embeddingError)
                 {
@@ -274,6 +283,11 @@ public partial class ChatWindow : UserControl
         }
         _attachments.Clear();
         UpdateAttachmentsLabel();
+        _sendCancellation?.Dispose();
+        _sendCancellation = new CancellationTokenSource();
+        var cancellationToken = _sendCancellation.Token;
+        CancelButton.Visibility = Visibility.Visible;
+        CancelButton.IsEnabled = true;
         StatusText.Text = "ASTER обращается к Qwen…";
         long? activeTaskId = null;
 
@@ -322,7 +336,7 @@ public partial class ChatWindow : UserControl
                 try
                 {
                     queryEmbedding = await OllamaEmbeddingClient.GetEmbeddingAsync(
-                        settings.OllamaEndpoint, settings.OllamaEmbeddingModel, memoryQuery);
+                        settings.OllamaEndpoint, settings.OllamaEmbeddingModel, memoryQuery, cancellationToken);
                 }
                 catch (Exception embeddingError)
                 {
@@ -533,7 +547,7 @@ public partial class ChatWindow : UserControl
             else
             {
                 answer = await SendWithOllamaRecoveryAsync(
-                    settings.OllamaEndpoint, settings.OllamaModel, history);
+                    settings.OllamaEndpoint, settings.OllamaModel, history, cancellationToken);
                 providerDescription = $"Локальная Qwen · {settings.OllamaModel}";
             }
             WorkspaceActivityLog.Write("PERFORMANCE",
@@ -619,15 +633,28 @@ public partial class ChatWindow : UserControl
                     WorkspaceActivityLog.Write("TASK_ENGINE", "Не удалось обновить состояние задачи после ошибки: " + taskError.Message);
                 }
             }
-            StatusText.Text = "Не удалось получить ответ от выбранной модели.";
-            AddMessage("system", "Ошибка: " + ex.Message);
-            WorkspaceActivityLog.Write("ERROR", "Ошибка локального AI-запроса: " + ex.Message);
+            if (ex is OperationCanceledException && cancellationToken.IsCancellationRequested)
+            {
+                StatusText.Text = "Запрос отменён. Твоё сообщение сохранено в истории.";
+                AddMessage("system", "Запрос отменён пользователем. Сообщение сохранено — можно отправить его повторно.");
+                WorkspaceActivityLog.Write("CHAT", "Запрос отменён пользователем; сообщение осталось в истории.");
+            }
+            else
+            {
+                StatusText.Text = "Не удалось получить ответ от выбранной модели.";
+                AddMessage("system", "Ошибка: " + ex.Message);
+                WorkspaceActivityLog.Write("ERROR", "Ошибка локального AI-запроса: " + ex.Message);
+            }
         }
         finally
         {
             WorkspaceActivityLog.Write("PERFORMANCE",
                 $"Полный цикл запроса в «{_workspaceKey}»: {requestTimer.ElapsedMilliseconds} мс.");
             _sending = false;
+            _sendCancellation?.Dispose();
+            _sendCancellation = null;
+            CancelButton.Visibility = Visibility.Collapsed;
+            CancelButton.IsEnabled = true;
             SendButton.IsEnabled = true;
             MessageInput.IsEnabled = true;
             MessageInput.Focus();
@@ -826,21 +853,22 @@ public partial class ChatWindow : UserControl
     private async Task<string> SendWithOllamaRecoveryAsync(
         string endpoint,
         string model,
-        IReadOnlyList<(string Role, string Content)> history)
+        IReadOnlyList<(string Role, string Content)> history,
+        CancellationToken cancellationToken)
     {
         var monitor = OllamaConnectionMonitor.Shared;
         monitor.UpdateConfiguration(endpoint, model);
 
         for (var attempt = 1; attempt <= 3; attempt++)
         {
-            await monitor.CheckNowAsync();
+            await monitor.CheckNowAsync(cancellationToken);
             var snapshot = monitor.Current;
             if (snapshot.IsReady) break;
 
             StatusText.Text = $"Ollama пока недоступна. ASTER восстанавливает подключение ({attempt}/3)…";
             WorkspaceActivityLog.Write("OLLAMA_RECOVERY", $"Попытка проверки подключения {attempt}/3: {snapshot.Message}");
             if (attempt < 3)
-                await Task.Delay(TimeSpan.FromSeconds(attempt * 3));
+                await Task.Delay(TimeSpan.FromSeconds(attempt * 3), cancellationToken);
         }
 
         if (!monitor.Current.IsReady)
@@ -850,7 +878,7 @@ public partial class ChatWindow : UserControl
 
         try
         {
-            return await OllamaChatClient.SendAsync(endpoint, model, history);
+            return await OllamaChatClient.SendAsync(endpoint, model, history, cancellationToken);
         }
         catch (HttpRequestException ex)
         {
