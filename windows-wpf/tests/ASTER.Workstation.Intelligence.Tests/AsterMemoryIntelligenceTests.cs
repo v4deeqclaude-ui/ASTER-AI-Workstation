@@ -158,12 +158,15 @@ public sealed class AsterMemoryIntelligenceTests
         var accepted = Assert.Single(correction);
         Assert.Equal(12, accepted.ReplacesId);
 
+        var ordinaryResponse = """
+            {"facts":[{"category":"Предпочтения","fact":"Пользователь предпочитает FL Studio.","evidence":"Я предпочитаю FL Studio","confidence":0.92,"replaces_id":12}]}
+            """;
         var ordinaryPreference = AsterMemoryCurator.ParseCandidates(
-            response,
-            "Я предпочитаю FL Studio вместо Logic Pro.",
+            ordinaryResponse,
+            "Я предпочитаю FL Studio.",
             existing);
 
-        Assert.Equal(12, Assert.Single(ordinaryPreference).ReplacesId);
+        Assert.Null(Assert.Single(ordinaryPreference).ReplacesId);
     }
 
     [Fact]
