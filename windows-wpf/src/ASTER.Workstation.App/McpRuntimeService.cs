@@ -170,7 +170,24 @@ internal static class McpRuntimeService
         IReadOnlyList<(string Role, string Content)> history,
         List<(McpServerEntry Server, JsonObject Tool)> availableTools)
     {
-        var request = history.LastOrDefault(x => string.Equals(x.Role, "user", StringComparison.OrdinalIgnoreCase)).Content ?? "";
+        var userMessages = history
+            .Where(x => string.Equals(x.Role, "user", StringComparison.OrdinalIgnoreCase))
+            .Select(x => x.Content)
+            .ToList();
+        var request = userMessages.LastOrDefault() ?? "";
+        var requestWordCount = System.Text.RegularExpressions.Regex.Matches(request, @"[\p{L}\p{N}]{2,}").Count;
+        var isShortFollowUp = requestWordCount <= 4 &&
+            new[] { "да", "давай", "продолжай", "продолжим", "сделай", "делай", "так", "верно", "хорошо", "ок", "ещё", "дальше" }
+                .Any(marker => request.Equals(marker, StringComparison.OrdinalIgnoreCase) ||
+                    request.StartsWith(marker + " ", StringComparison.OrdinalIgnoreCase));
+        if (isShortFollowUp && userMessages.Count > 1)
+        {
+            var priorRequest = userMessages.Take(userMessages.Count - 1)
+                .LastOrDefault(x => System.Text.RegularExpressions.Regex.Matches(x, @"[\p{L}\p{N}]{2,}").Count >= 4);
+            if (!string.IsNullOrWhiteSpace(priorRequest))
+                request = priorRequest + " " + request;
+        }
+
         var terms = System.Text.RegularExpressions.Regex.Matches(request.ToLowerInvariant(), @"[\p{L}\p{N}]{3,}")
             .Select(x => x.Value)
             .Where(x => !ToolStopWords.Contains(x))
@@ -213,7 +230,8 @@ internal static class McpRuntimeService
     {
         "это", "как", "что", "для", "или", "при", "над", "под", "про", "мне",
         "меня", "можно", "нужно", "надо", "сделай", "сделать", "пожалуйста",
-        "покажи", "скажи", "помоги", "хочу", "могу", "этот", "эта", "эти"
+        "покажи", "скажи", "помоги", "хочу", "могу", "этот", "эта", "эти",
+        "давай", "продолжай", "продолжим", "дальше", "верно", "хорошо", "ок"
     };
 
     private static readonly Dictionary<string, string[]> ToolAliases = new(StringComparer.OrdinalIgnoreCase)
