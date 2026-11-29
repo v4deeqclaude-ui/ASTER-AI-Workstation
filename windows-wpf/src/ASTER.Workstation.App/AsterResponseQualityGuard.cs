@@ -32,7 +32,7 @@ public static class AsterResponseQualityGuard
         var correctedFindings = Analyze(corrected);
         return IsImproved(answer, corrected)
             ? new AsterResponseReview(corrected, correctedFindings, true)
-            : new AsterResponseReview(answer, initialFindings, false);
+            : new AsterResponseReview(answer ?? "", initialFindings, false);
     }
 
     public static bool IsImproved(string? original, string? candidate)
