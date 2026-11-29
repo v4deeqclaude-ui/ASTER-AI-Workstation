@@ -148,7 +148,7 @@ public sealed class FlStudioConnectorService
             {
                 var responseJson = await File.ReadAllTextAsync(responsePath);
                 File.Delete(responsePath);
-                var response = JsonSerializer.Deserialize<FlStudioBridgeReply>(responseJson);
+                var response = JsonSerializer.Deserialize<FlStudioBridgeReply>(responseJson, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
                 return response ?? new FlStudioBridgeReply(id, false, "FL Studio вернула пустой ответ.");
             }
             await Task.Delay(100);
