@@ -36,6 +36,19 @@ public sealed class SqliteDatabase
                     [Key] TEXT NOT NULL PRIMARY KEY,
                     [Value] TEXT NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS AsterMemories (
+                    Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    Category TEXT NOT NULL,
+                    Fact TEXT NOT NULL,
+                    NormalizedFact TEXT NOT NULL UNIQUE,
+                    SourceWorkspace TEXT NOT NULL DEFAULT 'CHAT',
+                    Confidence REAL NOT NULL DEFAULT 0.75,
+                    CreatedUtc TEXT NOT NULL,
+                    UpdatedUtc TEXT NOT NULL,
+                    LastUsedUtc TEXT NULL,
+                    UseCount INTEGER NOT NULL DEFAULT 0
+                );
+                CREATE INDEX IF NOT EXISTS IX_AsterMemories_Category ON AsterMemories(Category);
                 CREATE TABLE IF NOT EXISTS AiMessages (
                     Id INTEGER PRIMARY KEY AUTOINCREMENT,
                     Role TEXT NOT NULL,

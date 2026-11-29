@@ -22,6 +22,7 @@
                     <Button x:Name="NavGitHub" Content="⌘   GITHUB" HorizontalContentAlignment="Left" Background="Transparent" BorderThickness="0" Margin="0,0,0,5" Click="GitHub_Click" />
                     <Button x:Name="NavPlugin" Content="⛓   PLUGIN" HorizontalContentAlignment="Left" Background="Transparent" BorderThickness="0" Margin="0,0,0,5" Click="Plugin_Click" />
                     <Button x:Name="NavSkill" Content="✧   SKILL" HorizontalContentAlignment="Left" Background="Transparent" BorderThickness="0" Margin="0,0,0,5" Click="Skill_Click" />
+                    <Button x:Name="NavMemory" Content="◉   ПАМЯТЬ ASTER" HorizontalContentAlignment="Left" Background="Transparent" BorderThickness="0" Margin="0,0,0,5" Click="Memory_Click" />
                     <Border Height="1" Background="#24465D" Margin="4,9,4,9" />
                     <Button x:Name="NavPhoto" Content="◎   ФОТО" HorizontalContentAlignment="Left" Background="Transparent" BorderThickness="0" Margin="0,0,0,5" Click="Photo_Click" />
                     <Button x:Name="NavVideo" Content="▷   ВИДЕО" HorizontalContentAlignment="Left" Background="Transparent" BorderThickness="0" Margin="0,0,0,5" Click="Video_Click" />

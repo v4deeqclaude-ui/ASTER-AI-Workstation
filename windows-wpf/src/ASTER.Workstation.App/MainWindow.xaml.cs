@@ -267,6 +267,14 @@ public partial class MainWindow : Window
         WorkspaceActivityLog.Write("INTEGRATIONS", $"Открыта индивидуальная карточка приложения из кнопки добавления чата: {integrationName}.");
     }
 
+    private void Memory_Click(object sender, RoutedEventArgs e)
+    {
+        SetActiveNavigation(NavMemory);
+        WorkspaceActivityLog.Write("MEMORY", "Открыт менеджер локальной памяти ASTER.");
+        var window = new MemoryWindow(_database) { Owner = this };
+        window.ShowDialog();
+    }
+
     private void Skill_Click(object sender, RoutedEventArgs e)
     {
         SetActiveNavigation(NavSkill);
@@ -350,7 +358,7 @@ public partial class MainWindow : Window
 
     private void SetActiveNavigation(Button active)
     {
-        var buttons = new[] { NavHome, NavMyApplications, NavProjects, NavGitHub, NavPlugin, NavSkill, NavPhoto, NavVideo, NavMusic, NavApplications, NavSettings };
+        var buttons = new[] { NavHome, NavMyApplications, NavProjects, NavGitHub, NavPlugin, NavSkill, NavMemory, NavPhoto, NavVideo, NavMusic, NavApplications, NavSettings };
         foreach (var button in buttons)
         {
             button.Background = button == active
