@@ -42,7 +42,7 @@ The latest successful validation before this documentation-only integration bran
 - Self-contained ASTER Connect Windows x64 publish: passed.
 - Connector bundling and CI artifact upload: passed.
 
-This comprehensive-validation branch reruns the same CI workflow. Its final result must be checked separately before calling this branch validated.
+The comprehensive-validation branch CI run **46295774460** on head `aefd2a54f2d3b9e446c85ec2eba536b06adc3188` completed successfully with the same full test and publishing checks: **188 Intelligence tests and 5 Connect security tests passed**, and both Windows x64 publishing and connector bundling succeeded.
 
 ## Covered scenario families
 
