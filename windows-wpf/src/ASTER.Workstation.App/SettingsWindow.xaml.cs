@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Diagnostics;
+using System.Windows.Controls;
 using ASTER.Workstation.Core.Services;
 
 namespace ASTER.Workstation.App;
@@ -15,7 +16,7 @@ public partial class SettingsWindow : Window
         OllamaModelBox.Text = settings.OllamaModel;
         LocalAiStatusText.Text = "Локальный ИИ ещё не проверен.";
         ConnectStatusText.Text = "Нажми «Проверить» или запусти встроенный коннектор.";
-        AddConsoleLine("Открыты настройки Ollama и ASTER Connect.");
+        AddConsoleLine("Открыты настройки локальной модели Qwen и ASTER Connect.");
         Loaded += SettingsWindow_Loaded;
     }
 
@@ -117,11 +118,10 @@ public partial class SettingsWindow : Window
                 return;
             }
 
-            new AiProviderSettings
-            {
-                OllamaEndpoint = endpoint,
-                OllamaModel = model
-            }.Save();
+            var settings = AiProviderSettings.Load();
+            settings.OllamaEndpoint = endpoint;
+            settings.OllamaModel = model;
+            settings.Save();
 
             StatusText.Text = "Настройки локального ИИ сохранены.";
             AddConsoleLine($"Сохранены настройки Ollama: {endpoint}, модель {model}.");
