@@ -1,4 +1,5 @@
 using ASTER.Workstation.App;
+using Xunit;
 
 namespace ASTER.Workstation.Intelligence.Tests;
 
