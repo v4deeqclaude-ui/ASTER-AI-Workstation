@@ -89,6 +89,22 @@ public sealed class MusicWorkspaceControl : UserControl
         _installButton = MakeButton("Установить скрипт", "#21445C", "#EAF7FC");
         _installButton.Margin = new Thickness(6, 0, 0, 0); _installButton.Click += InstallScript_Click;
         buttons.Children.Add(_installButton);
+        var bridgeTestButton = MakeButton("Проверить связь", "#16C8F5", "#07131D");
+        bridgeTestButton.Margin = new Thickness(6, 0, 0, 0);
+        bridgeTestButton.Click += BridgeTest_Click;
+        buttons.Children.Add(bridgeTestButton);
+        var playButton = MakeButton("▶", "#21445C", "#EAF7FC");
+        playButton.Margin = new Thickness(6, 0, 0, 0);
+        playButton.Tag = "play";
+        playButton.ToolTip = "Запустить воспроизведение в FL Studio";
+        playButton.Click += BridgeCommand_Click;
+        buttons.Children.Add(playButton);
+        var stopButton = MakeButton("■", "#21445C", "#EAF7FC");
+        stopButton.Margin = new Thickness(6, 0, 0, 0);
+        stopButton.Tag = "stop";
+        stopButton.ToolTip = "Остановить воспроизведение в FL Studio";
+        stopButton.Click += BridgeCommand_Click;
+        buttons.Children.Add(stopButton);
         Grid.SetColumn(buttons, 1); cardGrid.Children.Add(buttons);
         root.Children.Add(connectionCard);
 
@@ -138,6 +154,46 @@ public sealed class MusicWorkspaceControl : UserControl
             _status.Text = "Ошибка проверки FL Studio"; _details.Text = ex.Message;
             _launchButton.IsEnabled = false; _installButton.IsEnabled = false;
             WorkspaceActivityLog.Write("ERROR", "FL Studio discovery failed: " + ex.Message);
+        }
+    }
+
+    private async void BridgeTest_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            _status.Text = "Проверяем двустороннюю связь с FL Studio…";
+            var reply = await _connector.SendBridgeCommandAsync("ping");
+            _status.Text = reply.Ok ? "ASTER подключён к FL Studio" : "FL Studio вернула ошибку";
+            _details.Text = reply.Message;
+            WorkspaceActivityLog.Write(reply.Ok ? "FL_STUDIO" : "ERROR", reply.Message);
+        }
+        catch (Exception ex)
+        {
+            _status.Text = "Связь с FL Studio пока не установлена";
+            _details.Text = ex.Message;
+            WorkspaceActivityLog.Write("ERROR", "FL Studio bridge ping failed: " + ex.Message);
+            MessageBox.Show(Window.GetWindow(this), ex.Message,
+                "ASTER Music — проверка связи", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private async void BridgeCommand_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string command }) return;
+        try
+        {
+            var reply = await _connector.SendBridgeCommandAsync(command);
+            _status.Text = reply.Ok ? "Команда выполнена в FL Studio" : "FL Studio отклонила команду";
+            _details.Text = reply.Message;
+            WorkspaceActivityLog.Write(reply.Ok ? "FL_STUDIO" : "ERROR", reply.Message);
+        }
+        catch (Exception ex)
+        {
+            _status.Text = "Не удалось выполнить команду";
+            _details.Text = ex.Message;
+            WorkspaceActivityLog.Write("ERROR", "FL Studio command failed: " + ex.Message);
+            MessageBox.Show(Window.GetWindow(this), ex.Message,
+                "ASTER Music — ошибка команды", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 
