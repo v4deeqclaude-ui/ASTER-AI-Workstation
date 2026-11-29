@@ -283,6 +283,26 @@ public partial class ChatWindow : UserControl
             var resumableTask = await AsterTaskExecutionService.GetLatestActiveAsync(_database, _workspaceKey);
             var isExplicitResume = resumableTask is not null &&
                 AsterTaskExecutionService.IsExplicitResumeRequest(text);
+            if (resumableTask is not null &&
+                AsterTaskExecutionService.IsExplicitCompletionConfirmation(text))
+            {
+                var completedByUser = await AsterTaskExecutionService.ConfirmCompletionByUserAsync(
+                    _database, resumableTask.Id, "Пользователь явно подтвердил завершение задачи.");
+                var completionResponse = completedByUser
+                    ? $"Задача #{resumableTask.Id} отмечена завершённой по твоему подтверждению."
+                    : "Пока не могу закрыть задачу: в журнале есть действие с ошибкой, отменённое действие или шаг, ожидающий подтверждения. Сначала нужно разрешить эту блокировку.";
+                AddMessage("assistant", completionResponse);
+                await SaveMessageAsync("assistant", completionResponse);
+                var completionSnapshot = await AsterTaskExecutionService.GetLatestAsync(_database, _workspaceKey);
+                if (completionSnapshot is not null)
+                    TaskProgressText.Text = AsterTaskExecutionService.FormatProgress(completionSnapshot);
+                StatusText.Text = completedByUser ? "Задача закрыта по подтверждению пользователя." : "Задача остаётся открытой до разрешения блокировки.";
+                WorkspaceActivityLog.Write("TASK_ENGINE", completedByUser
+                    ? "Пользователь подтвердил завершение задачи."
+                    : "Завершение отклонено: остались заблокированные или неподтверждённые действия.");
+                return;
+            }
+
             if (isExplicitResume)
                 priorUserMessageForIntent = resumableTask!.Goal;
             var memoryQuery = isExplicitResume
