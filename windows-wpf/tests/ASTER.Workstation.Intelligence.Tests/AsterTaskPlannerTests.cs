@@ -105,6 +105,76 @@ public sealed class AsterTaskPlannerTests
     }
 
     [Fact]
+    public void MemoryRanking_PrioritizesRelatedMusicContext()
+    {
+        var now = DateTime.UtcNow;
+        var memories = new[]
+        {
+            new AsterMemoryEntry
+            {
+                Id = 1, Category = "Музыка", Fact = "Работаю с FL Studio и создаю MIDI-партии",
+                SourceWorkspace = "MUSIC", Confidence = 0.9, CreatedUtc = now,
+                UpdatedUtc = now, UseCount = 2
+            },
+            new AsterMemoryEntry
+            {
+                Id = 2, Category = "Проекты", Fact = "Разрабатываю сцену Unity для игры",
+                SourceWorkspace = "GAME", Confidence = 0.9, CreatedUtc = now,
+                UpdatedUtc = now, UseCount = 10
+            }
+        };
+
+        var ranked = AsterMemoryService.RankMemories(memories, "FL Studio MIDI", 6, "MUSIC", now);
+
+        Assert.Single(ranked);
+        Assert.Equal(1, ranked[0].Id);
+    }
+
+    [Fact]
+    public void MemoryRanking_DoesNotMatchOnlyPartialShortSubstrings()
+    {
+        var now = DateTime.UtcNow;
+        var memories = new[]
+        {
+            new AsterMemoryEntry
+            {
+                Id = 1, Category = "Технологии", Fact = "Кодировка интерфейса UTF-8",
+                SourceWorkspace = "CHAT", Confidence = 0.9, CreatedUtc = now,
+                UpdatedUtc = now
+            }
+        };
+
+        var ranked = AsterMemoryService.RankMemories(memories, "код", 6, "CHAT", now);
+
+        Assert.Empty(ranked);
+    }
+
+    [Fact]
+    public void MemoryRanking_UsesRepeatedlyHelpfulMemoriesAsTieBreaker()
+    {
+        var now = DateTime.UtcNow;
+        var memories = new[]
+        {
+            new AsterMemoryEntry
+            {
+                Id = 1, Category = "Проекты", Fact = "Мой проект ASTER",
+                SourceWorkspace = "CHAT", Confidence = 0.8, CreatedUtc = now,
+                UpdatedUtc = now, UseCount = 20, LastUsedUtc = now
+            },
+            new AsterMemoryEntry
+            {
+                Id = 2, Category = "Проекты", Fact = "Мой проект ASTER",
+                SourceWorkspace = "CHAT", Confidence = 0.8, CreatedUtc = now,
+                UpdatedUtc = now, UseCount = 0
+            }
+        };
+
+        var ranked = AsterMemoryService.RankMemories(memories, "проект ASTER", 6, "CHAT", now);
+
+        Assert.Equal(new long[] { 1, 2 }, ranked.Select(x => x.Id));
+    }
+
+    [Fact]
     public void FollowUpWithoutPriorContext_RemainsDirect()
     {
         var guidance = AsterTaskPlanner.BuildGuidance("CHAT", "давай");
