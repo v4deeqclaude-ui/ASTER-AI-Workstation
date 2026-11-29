@@ -159,22 +159,46 @@ public static class AsterTaskExecutionService
         await connection.OpenAsync(cancellationToken);
         using var transaction = connection.BeginTransaction();
         var now = DateTime.UtcNow.ToString("O");
+        var actionStatus = (action.Status ?? "").ToUpperInvariant();
+        var stepPosition = action.StepPosition;
+
+        if (stepPosition is null)
+        {
+            await using var findStep = connection.CreateCommand();
+            findStep.Transaction = transaction;
+            findStep.CommandText = actionStatus is "VERIFIED" or "USER_VERIFIED"
+                ? """
+                    SELECT Position FROM AsterTaskSteps
+                    WHERE TaskId = $taskId AND Status = 'AwaitingVerification'
+                    ORDER BY Position LIMIT 1;
+                    """
+                : """
+                    SELECT Position FROM AsterTaskSteps
+                    WHERE TaskId = $taskId AND Status IN ('Pending', 'InProgress')
+                    ORDER BY Position LIMIT 1;
+                    """;
+            findStep.Parameters.AddWithValue("$taskId", taskId);
+            var positionValue = await findStep.ExecuteScalarAsync(cancellationToken);
+            if (positionValue is not null && positionValue is not DBNull)
+                stepPosition = Convert.ToInt32(positionValue);
+        }
+
         await using (var insert = connection.CreateCommand())
         {
             insert.Transaction = transaction;
             insert.CommandText = """
-                INSERT INTO AsterTaskActions (TaskId, ToolName, Status, Summary, CreatedUtc)
-                VALUES ($taskId, $tool, $status, $summary, $now);
+                INSERT INTO AsterTaskActions (TaskId, ToolName, Status, Summary, CreatedUtc, StepPosition)
+                VALUES ($taskId, $tool, $status, $summary, $now, $stepPosition);
                 """;
             insert.Parameters.AddWithValue("$taskId", taskId);
             insert.Parameters.AddWithValue("$tool", Limit(action.ToolName, 160));
             insert.Parameters.AddWithValue("$status", Limit(action.Status, 40));
             insert.Parameters.AddWithValue("$summary", SanitizeStoredText(action.Summary, 500));
             insert.Parameters.AddWithValue("$now", now);
+            insert.Parameters.AddWithValue("$stepPosition", stepPosition is null ? DBNull.Value : stepPosition.Value);
             await insert.ExecuteNonQueryAsync(cancellationToken);
         }
 
-        var actionStatus = (action.Status ?? "").ToUpperInvariant();
         var taskStatus = actionStatus switch
         {
             "NOT_EXECUTED" => "AwaitingApproval",
@@ -189,29 +213,25 @@ public static class AsterTaskExecutionService
             "VERIFIED" or "USER_VERIFIED" => "Completed",
             _ => "AwaitingVerification"
         };
-        await using (var updateStep = connection.CreateCommand())
+        if (stepPosition is not null)
         {
+            await using var updateStep = connection.CreateCommand();
             updateStep.Transaction = transaction;
             updateStep.CommandText = actionStatus is "VERIFIED" or "USER_VERIFIED"
                 ? """
                     UPDATE AsterTaskSteps
                     SET Status = 'Completed', Result = $result, UpdatedUtc = $now
-                    WHERE Id = (
-                        SELECT Id FROM AsterTaskSteps
-                        WHERE TaskId = $taskId AND Status = 'AwaitingVerification'
-                        ORDER BY Position LIMIT 1
-                    );
+                    WHERE TaskId = $taskId AND Position = $stepPosition
+                        AND Status NOT IN ('Completed', 'Skipped', 'Blocked');
                     """
                 : """
                     UPDATE AsterTaskSteps
                     SET Status = $stepStatus, Result = $result, UpdatedUtc = $now
-                    WHERE Id = (
-                        SELECT Id FROM AsterTaskSteps
-                        WHERE TaskId = $taskId AND Status IN ('Pending', 'InProgress')
-                        ORDER BY Position LIMIT 1
-                    );
+                    WHERE TaskId = $taskId AND Position = $stepPosition
+                        AND Status IN ('Pending', 'InProgress');
                     """;
             updateStep.Parameters.AddWithValue("$taskId", taskId);
+            updateStep.Parameters.AddWithValue("$stepPosition", stepPosition.Value);
             updateStep.Parameters.AddWithValue("$stepStatus", stepStatus);
             updateStep.Parameters.AddWithValue("$result", SanitizeStoredText(action.Summary, 500));
             updateStep.Parameters.AddWithValue("$now", now);
