@@ -46,6 +46,13 @@ public sealed class AsterTaskPlannerTests
     }
 
     [Fact]
+    public void ResponseQualityGuard_DoesNotMistakeOneNegativeStatementForContradiction()
+    {
+        Assert.Empty(AsterResponseQualityGuard.Analyze("Задача не выполнена."));
+        Assert.Empty(AsterResponseQualityGuard.Analyze("Сервис недоступен и не работает."));
+    }
+
+    [Fact]
     public void ResponseQualityGuard_FindsUnsubstantiatedCertainty()
     {
         var findings = AsterResponseQualityGuard.Analyze("Гарантирую, что всё исправлено.");
