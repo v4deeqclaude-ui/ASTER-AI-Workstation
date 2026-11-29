@@ -1,4 +1,4 @@
-name: Build ASTER WPF
+name: Build ASTER WPF and FL Studio Connector
 
 on:
   push:
