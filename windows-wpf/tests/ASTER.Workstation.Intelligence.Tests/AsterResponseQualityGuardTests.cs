@@ -14,7 +14,7 @@ public sealed class AsterResponseQualityGuardTests
     [Fact]
     public void Analyze_DetectsConflictingCompletionClaims()
     {
-        var findings = AsterResponseQualityGuard.Analyze("Задача выполнена, но не завершена.");
+        var findings = AsterResponseQualityGuard.Analyze("Задание выполнено, но не завершено.");
 
         Assert.Contains(findings, item => item.Contains("completion", StringComparison.OrdinalIgnoreCase));
     }
@@ -47,8 +47,8 @@ public sealed class AsterResponseQualityGuardTests
     [Fact]
     public void IsImproved_AcceptsOnlyACompletelyCleanCorrection()
     {
-        const string original = "Задача выполнена, но не завершена.";
-        const string corrected = "Задача пока не завершена. Действие не выполнено.";
+        const string original = "Задание выполнено, но не завершено.";
+        const string corrected = "Задание пока не завершено. Действие не выполнено.";
 
         Assert.True(AsterResponseQualityGuard.IsImproved(original, corrected));
     }
@@ -56,8 +56,8 @@ public sealed class AsterResponseQualityGuardTests
     [Fact]
     public void IsImproved_RejectsCorrectionThatLeavesAnyFinding()
     {
-        const string original = "Задача выполнена, но не завершена.";
-        const string stillContradictory = "Задача успешно завершена, но не завершена.";
+        const string original = "Задание выполнено, но не завершено.";
+        const string stillContradictory = "Задание успешно завершено, но не завершено.";
 
         Assert.False(AsterResponseQualityGuard.IsImproved(original, stillContradictory));
     }
