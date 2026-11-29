@@ -500,8 +500,12 @@ public static class AsterTaskExecutionService
         {
             output.AppendLine("Последние действия инструментов:");
             foreach (var action in snapshot.Actions.TakeLast(6))
+            {
+                if (action.StepPosition is int position)
+                    output.Append("Этап ").Append(position).Append(": ");
                 output.Append("• ").Append(action.ToolName).Append(" [")
                     .Append(action.Status).Append("] ").AppendLine(action.Summary);
+            }
         }
 
         output.AppendLine("Это контрольная точка, а не разрешение на повтор действий. Не повторяй запись, удаление, отправку, публикацию, установку или иные внешние действия автоматически.");
