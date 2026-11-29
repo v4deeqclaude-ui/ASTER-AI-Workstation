@@ -27,16 +27,22 @@ public static class AsterPerformanceIntelligenceService
         "remember", "what did we decide", "my preference", "my project"
     };
 
+    public static bool ShouldSearchMemory(string? message)
+    {
+        if (string.IsNullOrWhiteSpace(message)) return false;
+        var normalized = Regex.Replace(message.Trim().ToLowerInvariant(), @"[\s.!?,;:]+", " ");
+        return !SimpleSocialReplies.Contains(normalized.Trim());
+    }
+
     public static bool ShouldUseSemanticMemory(
         string? message,
         string? workspaceKey,
         bool isFollowUp,
         bool hasActiveTask)
     {
-        if (string.IsNullOrWhiteSpace(message)) return false;
+        if (!ShouldSearchMemory(message)) return false;
 
-        var normalized = Regex.Replace(message.Trim().ToLowerInvariant(), @"[\s.!?,;:]+", " ");
-        if (SimpleSocialReplies.Contains(normalized.Trim())) return false;
+        var normalized = Regex.Replace(message!.Trim().ToLowerInvariant(), @"[\s.!?,;:]+", " ");
 
         if (MemoryIntentMarkers.Any(marker => normalized.Contains(marker, StringComparison.OrdinalIgnoreCase)))
             return true;
