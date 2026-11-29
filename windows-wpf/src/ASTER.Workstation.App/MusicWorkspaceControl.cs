@@ -192,20 +192,14 @@ public sealed class MusicWorkspaceControl : UserControl
             var path = _connector.InstallBridgeScript();
             RefreshStatus();
             MessageBox.Show(Window.GetWindow(this),
-                "Скрипт ASTER установлен:
-
-" + path +
-                "
-
-Следующий шаг — выбрать «ASTER AI Music Bridge (user)» в Options → MIDI settings → Controller type внутри FL Studio.",
+                "Скрипт ASTER установлен:\n\n" + path +
+                "\n\nСледующий шаг — выбрать «ASTER AI Music Bridge (user)» в Options → MIDI settings → Controller type внутри FL Studio.",
                 "ASTER Music — скрипт установлен", MessageBoxButton.OK, MessageBoxImage.Information);
             WorkspaceActivityLog.Write("FL_STUDIO", "Установлен MIDI script: " + path);
         }
         catch (Exception ex)
         {
-            MessageBox.Show(Window.GetWindow(this), "Не удалось установить скрипт ASTER.
-
-" + ex.Message,
+            MessageBox.Show(Window.GetWindow(this), "Не удалось установить скрипт ASTER.\n\n" + ex.Message,
                 "ASTER Music — ошибка", MessageBoxButton.OK, MessageBoxImage.Error);
             WorkspaceActivityLog.Write("ERROR", "FL Studio script installation failed: " + ex.Message);
         }
