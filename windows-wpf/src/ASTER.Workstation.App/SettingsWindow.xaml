@@ -52,7 +52,7 @@
                     <Button x:Name="CheckConnectButton" Content="Проверить" Click="CheckConnect_Click" Padding="13,7" Margin="0,0,8,0"/>
                     <Button x:Name="StopConnectButton" Content="Остановить" Click="StopConnect_Click" Padding="13,7"/>
                 </WrapPanel>
-                <TextBlock Text="GitHub: локальный коннектор — инфраструктура. Для реального доступа к репозиториям ещё нужны настройка GitHub App, публичный HTTPS-сервер и защищённый обмен installation token."
+                <TextBlock Text="GitHub подключается напрямую из ASTER через Device Flow. Для доступа к репозиториям дополнительно потребуются разрешения GitHub App и установка приложения на аккаунт; публичный вебхук-сервер не нужен."
                            TextWrapping="Wrap" FontSize="10" Foreground="{StaticResource MutedBrush}" Margin="0,10,0,0"/>
                 <Border Background="#0D1B29" BorderBrush="#24516A" BorderThickness="1" CornerRadius="10" Padding="12" Margin="0,12,0,0">
                     <StackPanel>
