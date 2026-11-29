@@ -10,9 +10,12 @@ public static class OllamaChatClient
 
     public static async Task<List<string>> GetInstalledModelsAsync(string endpoint, CancellationToken cancellationToken = default)
     {
+        using var requestTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        requestTimeout.CancelAfter(TimeSpan.FromMinutes(5));
+        var effectiveToken = requestTimeout.Token;
         var baseUri = NormalizeEndpoint(endpoint);
         using var response = await Http.GetAsync(new Uri(baseUri, "api/tags"), cancellationToken);
-        var body = await response.Content.ReadAsStringAsync(cancellationToken);
+        var body = await response.Content.ReadAsStringAsync(effectiveToken);
         if (!response.IsSuccessStatusCode)
             throw new InvalidOperationException($"Ollama ({(int)response.StatusCode}): {body}");
 
@@ -48,8 +51,8 @@ public static class OllamaChatClient
         {
             Content = new StringContent(payload, Encoding.UTF8, "application/json")
         };
-        using var modelSlot = await AsterResourceIntelligenceService.AcquireModelSlotAsync(cancellationToken);
-        using var response = await Http.SendAsync(request, cancellationToken);
+        using var modelSlot = await AsterResourceIntelligenceService.AcquireModelSlotAsync(effectiveToken);
+        using var response = await Http.SendAsync(request, effectiveToken);
         var body = await response.Content.ReadAsStringAsync(cancellationToken);
         if (!response.IsSuccessStatusCode)
         {
