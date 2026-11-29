@@ -350,6 +350,22 @@ public partial class ChatWindow : UserControl
             }
             AddMessage("assistant", answer);
             await SaveMessageAsync("assistant", answer);
+
+            if (text.Length >= 24)
+            {
+                try
+                {
+                    var curatedCount = await AsterMemoryCurator.CurateFromMessageAsync(
+                        _database, settings.OllamaEndpoint, settings.OllamaModel,
+                        _workspaceKey, text, settings.OllamaEmbeddingModel);
+                    if (curatedCount > 0)
+                        WorkspaceActivityLog.Write("MEMORY", $"Умный отбор сохранил или обновил фактов: {curatedCount}.");
+                }
+                catch (Exception curatorError)
+                {
+                    WorkspaceActivityLog.Write("MEMORY", "Умный отбор памяти пропущен; обычный чат продолжен: " + curatorError.Message);
+                }
+            }
             StatusText.Text = $"Ответ получен: {providerDescription}. История раздела сохранена.";
             WorkspaceActivityLog.Write("CHAT", $"Получен ответ через {providerDescription} в разделе «{_sectionTitle}».");
         }
