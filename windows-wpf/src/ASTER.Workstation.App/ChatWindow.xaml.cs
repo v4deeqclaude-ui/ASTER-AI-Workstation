@@ -345,10 +345,15 @@ public partial class ChatWindow : UserControl
             }
 
             var memorySearchTimer = Stopwatch.StartNew();
-            var memories = await AsterMemoryService.SearchAsync(
-                _database, memoryQuery, 6, _workspaceKey, queryEmbedding, settings.OllamaEmbeddingModel);
+            var shouldSearchMemory = AsterPerformanceIntelligenceService.ShouldSearchMemory(memoryQuery);
+            var memories = shouldSearchMemory
+                ? await AsterMemoryService.SearchAsync(
+                    _database, memoryQuery, 6, _workspaceKey, queryEmbedding, settings.OllamaEmbeddingModel)
+                : new List<AsterMemoryEntry>();
             WorkspaceActivityLog.Write("PERFORMANCE",
-                $"Поиск памяти: {memorySearchTimer.ElapsedMilliseconds} мс; найдено {memories.Count} записей.");
+                shouldSearchMemory
+                    ? $"Поиск памяти: {memorySearchTimer.ElapsedMilliseconds} мс; найдено {memories.Count} записей."
+                    : "Поиск памяти пропущен: короткий социальный ответ.");
             var adaptiveRules = await AsterMemoryService.GetByCategoryAsync(
                 _database, "Адаптивные правила", limit: 5);
             memories = memories
