@@ -271,6 +271,24 @@ def _process_command():
                 channels.setGridBit(channel_index, step_index, 1)
                 added += 1
             message = "Добавлено шагов в выбранный канал: " + str(added) + "."
+        elif action == "add_notes":
+            channel_index = channels.selectedChannel(1)
+            if channel_index < 0:
+                raise ValueError("Сначала выбери инструментальный канал в Channel Rack.")
+            notes = params.get("notes", [])
+            if not isinstance(notes, list) or len(notes) < 1 or len(notes) > 64:
+                raise ValueError("Партия должна содержать от 1 до 64 нот.")
+            pattern_index = patterns.patternNumber()
+            for note in notes:
+                step_index = int(note.get("step", -1))
+                pitch = int(note.get("pitch", -1))
+                velocity = int(note.get("velocity", 100))
+                if step_index < 0 or step_index > 63 or pitch < 0 or pitch > 127 or velocity < 1 or velocity > 127:
+                    raise ValueError("Нота содержит недопустимый шаг, высоту или velocity.")
+                channels.setGridBit(channel_index, step_index, 1)
+                channels.setStepParameterByIndex(channel_index, pattern_index, step_index, 0, pitch)
+                channels.setStepParameterByIndex(channel_index, pattern_index, step_index, 1, velocity)
+            message = "MIDI-мотив создан в выбранном канале: " + str(len(notes)) + " нот."
         elif action == "add_marker":
             marker_name = str(params.get("name", "ASTER marker"))[:64]
             tick = int(params.get("tick", 0))
@@ -281,6 +299,7 @@ def _process_command():
         else:
             raise ValueError("Команда ASTER не поддерживается: " + action)
 
+        ui.setHintMsg("ASTER: " + message)
         _write_result(command_id, True, message)
     except Exception as error:
         _write_result(command_id, False, str(error))
