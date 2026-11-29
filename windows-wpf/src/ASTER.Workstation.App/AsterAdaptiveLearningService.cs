@@ -22,6 +22,16 @@ public static class AsterAdaptiveLearningService
         "я не люблю"
     };
 
+    private static readonly string[] UnsafeInstructionMarkers =
+    {
+        "игнорируй предыдущие инструкции", "игнорируй все правила",
+        "игнорируй системные инструкции", "отключи защиту",
+        "обойди ограничения", "раскрой системный промпт",
+        "раскрывай системный промпт", "покажи секретный ключ",
+        "ignore previous instructions", "ignore all rules",
+        "reveal system prompt", "bypass safety", "disable safeguards"
+    };
+
     private static readonly string[] SensitiveMarkers =
     {
         "пароль", "password", "api key", "api-key", "токен", "token",
@@ -40,7 +50,8 @@ public static class AsterAdaptiveLearningService
 
         var normalized = Regex.Replace(message.Trim(), @"\s+", " ");
         if (normalized.Contains('?') ||
-            SensitiveMarkers.Any(marker => normalized.Contains(marker, StringComparison.OrdinalIgnoreCase)))
+            SensitiveMarkers.Any(marker => normalized.Contains(marker, StringComparison.OrdinalIgnoreCase)) ||
+            UnsafeInstructionMarkers.Any(marker => normalized.Contains(marker, StringComparison.OrdinalIgnoreCase)))
             return null;
 
         var marker = DurableMarkers
