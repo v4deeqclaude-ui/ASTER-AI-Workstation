@@ -279,6 +279,7 @@ public partial class ChatWindow : UserControl
             var history = await ReadRecentMessagesAsync(24);
             var conversationContext = AsterConversationContextService.Analyze(history, text);
             var priorUserMessage = conversationContext.PriorUserMessage;
+            var priorUserMessageForIntent = conversationContext.IsNegativeReply ? null : priorUserMessage;
             var memoryQuery = conversationContext.MemoryQuery;
             history = AsterConversationContextService.SelectRecentHistory(history);
             float[]? queryEmbedding = null;
@@ -320,8 +321,8 @@ public partial class ChatWindow : UserControl
                 .ToList();
 
             var intelligencePrompt = AsterIntelligenceService.BuildSystemPrompt(
-                _workspaceKey, _sectionTitle, _systemPrompt, memories, text, priorUserMessage,
-                conversationContext.PriorAssistantContext);
+                _workspaceKey, _sectionTitle, _systemPrompt, memories, text, priorUserMessageForIntent,
+                conversationContext.PriorAssistantContext, conversationContext.IsNegativeReply);
             if (!string.IsNullOrWhiteSpace(_additionalWorkspaceContext))
                 intelligencePrompt += "\n\n" + _additionalWorkspaceContext;
             var skillContext = AsterSkillRuntime.BuildContext(memoryQuery, _workspaceKey);
@@ -331,7 +332,7 @@ public partial class ChatWindow : UserControl
             if (memories.Count > 0)
                 await AsterMemoryService.MarkUsedAsync(_database, memories.Select(x => x.Id));
 
-            var taskAnalysis = AsterReasoningService.Analyze(_workspaceKey, text, priorUserMessage);
+            var taskAnalysis = AsterReasoningService.Analyze(_workspaceKey, text, priorUserMessageForIntent);
             if (taskAnalysis.RequiresPlan || taskAnalysis.RequiresVerification || taskAnalysis.RequiresApproval)
             {
                 try
