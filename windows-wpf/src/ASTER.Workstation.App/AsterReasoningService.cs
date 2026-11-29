@@ -96,18 +96,20 @@ public static class AsterReasoningService
         var intent = AsterIntentAnalyzer.Analyze(current, priorUserMessage);
         var constraints = ExtractConstraints(goal);
         var taskGuidance = AsterTaskPlanner.BuildGuidance(workspaceKey, current, priorUserMessage);
-        var requiresPlan = intent.IsMultiStep ||
-            taskGuidance.Contains("МНОГОЭТАПНАЯ ЗАДАЧА", StringComparison.Ordinal);
-        var requiresVerification = intent.Kind is AsterIntentKind.Create or AsterIntentKind.Modify or
-            AsterIntentKind.Execute or AsterIntentKind.Troubleshoot or AsterIntentKind.Compare or AsterIntentKind.Plan;
+        var isInformational = IsInformationalRequest(goal);
+        var requiresPlan = !isInformational && (intent.IsMultiStep ||
+            taskGuidance.Contains("МНОГОЭТАПНАЯ ЗАДАЧА", StringComparison.Ordinal));
+        var requiresVerification = !isInformational &&
+            intent.Kind is AsterIntentKind.Create or AsterIntentKind.Modify or
+                AsterIntentKind.Execute or AsterIntentKind.Troubleshoot or AsterIntentKind.Compare or AsterIntentKind.Plan;
 
         var riskText = RemoveNegatedRiskPhrases(goal);
-        var requiresApproval = ApprovalMarkers.Any(marker =>
+        var requiresApproval = !isInformational && ApprovalMarkers.Any(marker =>
             riskText.Contains(marker, StringComparison.OrdinalIgnoreCase));
-        var hasAction = requiresApproval || ActionMarkers.Any(marker =>
+        var hasAction = !isInformational && (requiresApproval || ActionMarkers.Any(marker =>
             goal.Contains(marker, StringComparison.OrdinalIgnoreCase)) ||
             intent.Kind is AsterIntentKind.Create or AsterIntentKind.Modify or
-                AsterIntentKind.Execute or AsterIntentKind.Troubleshoot;
+                AsterIntentKind.Execute or AsterIntentKind.Troubleshoot);
         var riskLevel = requiresApproval ? "HIGH" : hasAction ? "MEDIUM" : "LOW";
 
         var dependencies = ExtractDependencies(goal);
@@ -202,6 +204,16 @@ public static class AsterReasoningService
 
         return "Перед выполнением нужно уточнить:\n" +
             string.Join("\n", questions.Select((question, index) => $"{index + 1}. {question}"));
+    }
+
+    private static bool IsInformationalRequest(string goal)
+    {
+        var value = (goal ?? "").TrimStart();
+        return new[]
+        {
+            "как ", "почему ", "что такое ", "объясни ", "расскажи ",
+            "покажи как ", "можно ли ", "могу ли я "
+        }.Any(prefix => value.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
     }
 
     private static string RemoveNegatedRiskPhrases(string goal)
