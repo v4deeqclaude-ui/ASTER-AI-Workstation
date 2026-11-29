@@ -239,6 +239,15 @@ public partial class MainWindow : Window
         WorkspaceActivityLog.Write("NAVIGATION", "Открыт раздел «Мои приложения».");
     }
 
+    private void GitHub_Click(object sender, RoutedEventArgs e)
+    {
+        SetActiveNavigation(NavGitHub);
+        HomePage.Visibility = Visibility.Collapsed;
+        EmbeddedPage.Content = new GitHubWorkspaceControl();
+        EmbeddedPage.Visibility = Visibility.Visible;
+        WorkspaceActivityLog.Write("NAVIGATION", "Открыт раздел GitHub Workspace.");
+    }
+
     private void Plugin_Click(object sender, RoutedEventArgs e)
     {
         SetActiveNavigation(NavPlugin);
@@ -339,7 +348,7 @@ public partial class MainWindow : Window
 
     private void SetActiveNavigation(Button active)
     {
-        var buttons = new[] { NavHome, NavMyApplications, NavProjects, NavPlugin, NavSkill, NavPhoto, NavVideo, NavMusic, NavApplications, NavSettings };
+        var buttons = new[] { NavHome, NavMyApplications, NavProjects, NavGitHub, NavPlugin, NavSkill, NavPhoto, NavVideo, NavMusic, NavApplications, NavSettings };
         foreach (var button in buttons)
         {
             button.Background = button == active
