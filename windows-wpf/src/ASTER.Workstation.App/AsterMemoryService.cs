@@ -160,7 +160,7 @@ public static class AsterMemoryService
 
     private static bool ContainsSearchTerm(string text, string term)
     {
-        if (term.Contains(' ', StringComparison.Ordinal))
+        if (term.Contains(' '))
             return text.Contains(term, StringComparison.Ordinal);
 
         return Regex.Matches(text, @"[\p{L}\p{N}]{2,}")
