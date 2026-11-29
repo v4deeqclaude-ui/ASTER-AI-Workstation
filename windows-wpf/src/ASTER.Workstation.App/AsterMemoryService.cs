@@ -19,7 +19,7 @@ public sealed class AsterMemoryEntry
     public string? SourceExcerpt { get; set; }
     public string Status { get; set; } = "active";
     public long? SupersedesId { get; set; }
-    public string DisplayText => $"[{Category}] {Fact}";
+    public string DisplayText => Status == "active" ? $"[{Category}] {Fact}" : $"[УСТАРЕЛО · {Category}] {Fact}";
 }
 
 public static class AsterMemoryService
@@ -174,7 +174,7 @@ public static class AsterMemoryService
         command.Parameters.AddWithValue("$embedding", embedding is { Length: > 0 } ? System.Text.Json.JsonSerializer.Serialize(embedding) : DBNull.Value);
         command.Parameters.AddWithValue("$embeddingModel", embedding is { Length: > 0 } ? (object)(embeddingModel ?? "") : DBNull.Value);
         command.Parameters.AddWithValue("$excerpt", sourceExcerpt.Trim());
-        command.Parameters.AddWithValue("$supersedesId", supersedesId.HasValue ? supersedesId.Value : DBNull.Value);
+        command.Parameters.AddWithValue("$supersedesId", supersedesId.HasValue ? (object)supersedesId.Value : DBNull.Value);
         await command.ExecuteNonQueryAsync();
         await transaction.CommitAsync();
     }
