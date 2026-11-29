@@ -68,7 +68,7 @@ public static class AsterConversationContextService
 
         var assistantMessage = messages[assistantIndex].Content.Trim();
         var isFollowUp = priorUser.Length > 0 &&
-            AsterIntentAnalyzer.IsShortFollowUp(current) &&
+            (AsterIntentAnalyzer.IsShortFollowUp(current) || AsterIntentAnalyzer.IsCompactReply(current)) &&
             IsAssistantInvitation(assistantMessage);
 
         var isNegativeReply = isFollowUp && IsNegativeReplyText(current);
