@@ -156,15 +156,15 @@ public static class AsterTaskExecutionService
             update.Transaction = transaction;
             update.CommandText = """
                 UPDATE AsterTaskRuns
-            SET Status = CASE
-                WHEN Status = 'Blocked' THEN 'Blocked'
-                WHEN Status = 'AwaitingApproval' THEN 'AwaitingApproval'
-                WHEN $status = 'Blocked' THEN 'Blocked'
-                WHEN $status = 'AwaitingApproval' THEN 'AwaitingApproval'
-                ELSE 'AwaitingVerification'
-            END,
-            UpdatedUtc = $now
-            WHERE Id = $taskId;
+                SET Status = CASE
+                    WHEN Status = 'Blocked' THEN 'Blocked'
+                    WHEN Status = 'AwaitingApproval' THEN 'AwaitingApproval'
+                    WHEN $status = 'Blocked' THEN 'Blocked'
+                    WHEN $status = 'AwaitingApproval' THEN 'AwaitingApproval'
+                    ELSE 'AwaitingVerification'
+                END,
+                UpdatedUtc = $now
+                WHERE Id = $taskId;
                 """;
             update.Parameters.AddWithValue("$taskId", taskId);
             update.Parameters.AddWithValue("$status", taskStatus);
