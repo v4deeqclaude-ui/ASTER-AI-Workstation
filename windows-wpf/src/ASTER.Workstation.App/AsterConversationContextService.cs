@@ -4,6 +4,7 @@ namespace ASTER.Workstation.App;
 
 public sealed record AsterConversationContext(
     bool IsFollowUp,
+    bool IsNegativeReply,
     string? PriorUserMessage,
     string? PriorAssistantContext,
     string MemoryQuery);
@@ -24,7 +25,7 @@ public static class AsterConversationContextService
     {
         var current = (currentMessage ?? "").Trim();
         if (current.Length == 0)
-            return new AsterConversationContext(false, null, null, "");
+            return new AsterConversationContext(false, false, null, null, "");
 
         var messages = history ?? Array.Empty<(string Role, string Content)>();
         var currentIndex = -1;
@@ -38,7 +39,7 @@ public static class AsterConversationContextService
         }
 
         if (currentIndex < 0)
-            return new AsterConversationContext(false, null, null, current);
+            return new AsterConversationContext(false, false, null, null, current);
 
         var assistantIndex = -1;
         for (var index = currentIndex - 1; index >= 0; index--)
@@ -70,6 +71,7 @@ public static class AsterConversationContextService
             AsterIntentAnalyzer.IsShortFollowUp(current) &&
             IsAssistantInvitation(assistantMessage);
 
+        var isNegativeReply = isFollowUp && IsNegativeReplyText(current);
         var effectivePrior = isFollowUp ? Limit(priorUser, MaxPriorUserCharacters) : null;
         var assistantContext = isFollowUp
             ? Limit(assistantMessage, MaxAssistantContextCharacters)
@@ -79,7 +81,7 @@ public static class AsterConversationContextService
             ? "Текущий ответ пользователя: " + current + "\nКонтекст незавершённой просьбы: " + effectivePrior
             : current;
 
-        return new AsterConversationContext(isFollowUp, effectivePrior, assistantContext, memoryQuery);
+        return new AsterConversationContext(isFollowUp, isNegativeReply, effectivePrior, assistantContext, memoryQuery);
     }
 
     public static List<(string Role, string Content)> SelectRecentHistory(
@@ -105,6 +107,20 @@ public static class AsterConversationContextService
         }
 
         return selected;
+    }
+
+    private static bool IsNegativeReplyText(string message)
+    {
+        var normalized = Regex.Replace(message.ToLowerInvariant(), @"[^\p{L}\p{N}\s]", " ");
+        normalized = Regex.Replace(normalized, @"\s+", " ").Trim();
+        return normalized == "нет" ||
+            normalized.StartsWith("нет ", StringComparison.Ordinal) ||
+            normalized == "не надо" ||
+            normalized.StartsWith("не надо ", StringComparison.Ordinal) ||
+            normalized == "не хочу" ||
+            normalized.StartsWith("не хочу ", StringComparison.Ordinal) ||
+            normalized == "не подходит" ||
+            normalized == "не то";
     }
 
     private static bool IsAssistantInvitation(string message)
