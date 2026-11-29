@@ -28,8 +28,10 @@ public static class OllamaAutoStarter
     {
         port = 0;
         if (!Uri.TryCreate(endpoint?.Trim().TrimEnd('/') + "/", UriKind.Absolute, out var uri) ||
-            (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+            uri.Scheme != Uri.UriSchemeHttp)
             return false;
+
+        if (uri.AbsolutePath != "/" || !string.IsNullOrEmpty(uri.Query) || !string.IsNullOrEmpty(uri.UserInfo)) return false;
 
         var host = uri.Host.Trim('[', ']');
         var isLoopback = string.Equals(host, "localhost", StringComparison.OrdinalIgnoreCase) ||
@@ -172,14 +174,13 @@ public static class OllamaAutoStarter
 
     private static void AddRegisteredInstallLocations(HashSet<string> candidates)
     {
-        foreach (var hive in new[] { Registry.CurrentUser, Registry.LocalMachine })
+        foreach (var hive in new[] { RegistryHive.CurrentUser, RegistryHive.LocalMachine })
         {
             foreach (var view in new[] { RegistryView.Registry64, RegistryView.Registry32 })
             {
                 try
                 {
-                    using var baseKey = RegistryKey.OpenBaseKey(hive.Name == Registry.CurrentUser.Name
-                        ? RegistryHive.CurrentUser : RegistryHive.LocalMachine, view);
+                    using var baseKey = RegistryKey.OpenBaseKey(hive, view);
                     using var uninstall = baseKey.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall");
                     if (uninstall is null) continue;
                     foreach (var subKeyName in uninstall.GetSubKeyNames())
