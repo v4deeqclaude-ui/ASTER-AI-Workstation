@@ -266,7 +266,7 @@ public partial class ChatWindow : UserControl
                 try
                 {
                     capturedEmbedding = await OllamaEmbeddingClient.GetEmbeddingAsync(
-                        settings.OllamaEndpoint, settings.OllamaEmbeddingModel, text, cancellationToken);
+                        settings.OllamaEndpoint, settings.OllamaEmbeddingModel, text);
                 }
                 catch (Exception embeddingError)
                 {
@@ -338,6 +338,7 @@ public partial class ChatWindow : UserControl
                     queryEmbedding = await OllamaEmbeddingClient.GetEmbeddingAsync(
                         settings.OllamaEndpoint, settings.OllamaEmbeddingModel, memoryQuery, cancellationToken);
                 }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
                 catch (Exception embeddingError)
                 {
                     WorkspaceActivityLog.Write("MEMORY", "Семантический поиск недоступен; используется обычный поиск: " + embeddingError.Message);
