@@ -10,9 +10,6 @@ public static class OllamaChatClient
 
     public static async Task<List<string>> GetInstalledModelsAsync(string endpoint, CancellationToken cancellationToken = default)
     {
-        using var requestTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        requestTimeout.CancelAfter(TimeSpan.FromMinutes(5));
-        var effectiveToken = requestTimeout.Token;
         var baseUri = NormalizeEndpoint(endpoint);
         using var response = await Http.GetAsync(new Uri(baseUri, "api/tags"), cancellationToken);
         var body = await response.Content.ReadAsStringAsync(effectiveToken);
@@ -39,6 +36,9 @@ public static class OllamaChatClient
         if (string.IsNullOrWhiteSpace(model))
             throw new InvalidOperationException("Не указана локальная модель Ollama.");
 
+        using var requestTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        requestTimeout.CancelAfter(TimeSpan.FromMinutes(5));
+        var effectiveToken = requestTimeout.Token;
         var baseUri = NormalizeEndpoint(endpoint);
         var messages = history.Select(item => new
         {
