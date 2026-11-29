@@ -348,6 +348,10 @@ public partial class ChatWindow : UserControl
                     history);
                 providerDescription = $"Локальная Qwen · {settings.OllamaModel}";
             }
+            var qualityFindings = AsterResponseQualityGuard.Analyze(answer);
+            foreach (var finding in qualityFindings)
+                WorkspaceActivityLog.Write("QUALITY_GUARD", finding);
+
             AddMessage("assistant", answer);
             await SaveMessageAsync("assistant", answer);
 
