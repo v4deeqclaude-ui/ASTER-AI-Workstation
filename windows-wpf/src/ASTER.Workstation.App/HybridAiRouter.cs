@@ -16,6 +16,9 @@ public static class HybridAiRouter
     {
         var userText = history.LastOrDefault(x => x.Role == "user").Content ?? "";
         var hasCloud = !string.IsNullOrWhiteSpace(cloudApiKey);
+        if (settings.RoutingMode == "Cloud" && !hasCloud)
+            throw new InvalidOperationException("Выбран режим «Только облачный ИИ», но API-ключ не сохранён. Добавь его в настройках ASTER.");
+
         var preferCloud = settings.RoutingMode switch
         {
             "Local" => false,
