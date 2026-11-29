@@ -15,6 +15,8 @@ public sealed class AsterPerformanceIntelligenceTests
     [InlineData("CHAT", "Что мы решили по проекту?", true)]
     [InlineData("CHAT", "Как меня зовут?", true)]
     [InlineData("UNITY", "Проанализируй сцену Unity", true)]
+    [InlineData("MUSIC", "Создай MIDI", true)]
+    [InlineData("CHAT", "Создай MIDI", false)]
     public void ShouldUseSemanticMemory_RoutesSimpleAndContextualRequests(
         string workspace, string message, bool expected)
     {
