@@ -1,3 +1,4 @@
+using System.IO;
 using ASTER.Workstation.Core.Services;
 using Microsoft.Data.Sqlite;
 
@@ -5,14 +6,37 @@ namespace ASTER.Workstation.Data.Database;
 
 public sealed class SqliteDatabase
 {
+    private readonly string? _databaseFile;
+    private readonly bool _pooling;
+
+    public SqliteDatabase(string? databaseFile = null, bool pooling = true)
+    {
+        _databaseFile = string.IsNullOrWhiteSpace(databaseFile) ? null : Path.GetFullPath(databaseFile);
+        _pooling = pooling;
+    }
+
     public SqliteConnection CreateConnection()
     {
-        AppPaths.EnsureCreated();
+        string databaseFile;
+        if (_databaseFile is null)
+        {
+            AppPaths.EnsureCreated();
+            databaseFile = AppPaths.DatabaseFile;
+        }
+        else
+        {
+            var directory = Path.GetDirectoryName(_databaseFile);
+            if (!string.IsNullOrWhiteSpace(directory))
+                Directory.CreateDirectory(directory);
+            databaseFile = _databaseFile;
+        }
+
         var builder = new SqliteConnectionStringBuilder
         {
-            DataSource = AppPaths.DatabaseFile,
+            DataSource = databaseFile,
             ForeignKeys = true,
-            Mode = SqliteOpenMode.ReadWriteCreate
+            Mode = SqliteOpenMode.ReadWriteCreate,
+            Pooling = _pooling
         };
         return new SqliteConnection(builder.ToString());
     }
@@ -90,12 +114,35 @@ public sealed class SqliteDatabase
                     Status TEXT NOT NULL,
                     Summary TEXT NOT NULL,
                     CreatedUtc TEXT NOT NULL,
+                    StepPosition INTEGER NULL,
                     FOREIGN KEY(TaskId) REFERENCES AsterTaskRuns(Id) ON DELETE CASCADE
                 );
                 CREATE INDEX IF NOT EXISTS IX_AsterTaskActions_TaskId
                     ON AsterTaskActions(TaskId, Id);
                 """;
             await command.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        var hasTaskActionStepPosition = false;
+        await using (var inspectActions = connection.CreateCommand())
+        {
+            inspectActions.CommandText = "PRAGMA table_info(AsterTaskActions);";
+            await using var reader = await inspectActions.ExecuteReaderAsync(cancellationToken);
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                if (string.Equals(reader.GetString(1), "StepPosition", StringComparison.OrdinalIgnoreCase))
+                {
+                    hasTaskActionStepPosition = true;
+                    break;
+                }
+            }
+        }
+
+        if (!hasTaskActionStepPosition)
+        {
+            await using var migrateActions = connection.CreateCommand();
+            migrateActions.CommandText = "ALTER TABLE AsterTaskActions ADD COLUMN StepPosition INTEGER NULL;";
+            await migrateActions.ExecuteNonQueryAsync(cancellationToken);
         }
 
         var hasWorkspaceColumn = false;

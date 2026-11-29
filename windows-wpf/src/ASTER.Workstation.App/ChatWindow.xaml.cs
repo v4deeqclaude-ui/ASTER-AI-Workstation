@@ -85,7 +85,7 @@ public partial class ChatWindow : UserControl
         WorkspaceActivityLog.Write("CHAT", $"Загружена история раздела «{_sectionTitle}»: {loadedCount} сообщений.");
         try
         {
-            var latestTask = await AsterTaskExecutionService.GetLatestAsync(_database, _workspaceKey);
+            var latestTask = await AsterTaskExecutionService.GetLatestActiveAsync(_database, _workspaceKey);
             TaskProgressText.Text = latestTask is null ? "" : AsterTaskExecutionService.FormatProgress(latestTask);
         }
         catch (Exception taskError)
@@ -280,7 +280,34 @@ public partial class ChatWindow : UserControl
             var conversationContext = AsterConversationContextService.Analyze(history, text);
             var priorUserMessage = conversationContext.PriorUserMessage;
             var priorUserMessageForIntent = conversationContext.IsNegativeReply ? null : priorUserMessage;
-            var memoryQuery = conversationContext.MemoryQuery;
+            var resumableTask = await AsterTaskExecutionService.GetLatestActiveAsync(_database, _workspaceKey);
+            var isExplicitResume = resumableTask is not null &&
+                AsterTaskExecutionService.IsExplicitResumeRequest(text);
+            if (resumableTask is not null &&
+                AsterTaskExecutionService.IsExplicitCompletionConfirmation(text))
+            {
+                var completedByUser = await AsterTaskExecutionService.ConfirmCompletionByUserAsync(
+                    _database, resumableTask.Id, "Пользователь явно подтвердил завершение задачи.");
+                var completionResponse = completedByUser
+                    ? $"Задача #{resumableTask.Id} отмечена завершённой по твоему подтверждению."
+                    : "Пока не могу закрыть задачу: в журнале есть действие с ошибкой, отменённое действие или шаг, ожидающий подтверждения. Сначала нужно разрешить эту блокировку.";
+                AddMessage("assistant", completionResponse);
+                await SaveMessageAsync("assistant", completionResponse);
+                var completionSnapshot = await AsterTaskExecutionService.GetLatestAsync(_database, _workspaceKey);
+                if (completionSnapshot is not null)
+                    TaskProgressText.Text = AsterTaskExecutionService.FormatProgress(completionSnapshot);
+                StatusText.Text = completedByUser ? "Задача закрыта по подтверждению пользователя." : "Задача остаётся открытой до разрешения блокировки.";
+                WorkspaceActivityLog.Write("TASK_ENGINE", completedByUser
+                    ? "Пользователь подтвердил завершение задачи."
+                    : "Завершение отклонено: остались заблокированные или неподтверждённые действия.");
+                return;
+            }
+
+            if (isExplicitResume)
+                priorUserMessageForIntent = resumableTask!.Goal;
+            var memoryQuery = isExplicitResume
+                ? conversationContext.MemoryQuery + " " + resumableTask!.Goal
+                : conversationContext.MemoryQuery;
             history = AsterConversationContextService.SelectRecentHistory(history);
             float[]? queryEmbedding = null;
             try
@@ -320,9 +347,10 @@ public partial class ChatWindow : UserControl
                 .Take(12)
                 .ToList();
 
+            var activeTaskContext = await AsterTaskExecutionService.BuildResumeContextAsync(_database, _workspaceKey);
             var intelligencePrompt = AsterIntelligenceService.BuildSystemPrompt(
                 _workspaceKey, _sectionTitle, _systemPrompt, memories, text, priorUserMessageForIntent,
-                conversationContext.PriorAssistantContext, conversationContext.IsNegativeReply);
+                conversationContext.PriorAssistantContext, conversationContext.IsNegativeReply, activeTaskContext);
             if (!string.IsNullOrWhiteSpace(_additionalWorkspaceContext))
                 intelligencePrompt += "\n\n" + _additionalWorkspaceContext;
             var skillContext = AsterSkillRuntime.BuildContext(memoryQuery, _workspaceKey);
@@ -357,12 +385,25 @@ public partial class ChatWindow : UserControl
             {
                 try
                 {
-                    activeTaskId = await AsterTaskExecutionService.StartAsync(_database, _workspaceKey, taskAnalysis.ResolvedGoal);
-                    TaskProgressText.Text = $"Задача #{activeTaskId}: формируется план…";
+                    var canResume = resumableTask is not null &&
+                        (isExplicitResume ||
+                         (conversationContext.IsFollowUp &&
+                          AsterTaskExecutionService.IsSameTaskGoal(resumableTask.Goal, taskAnalysis.Goal)));
+                    if (canResume)
+                    {
+                        activeTaskId = resumableTask!.Id;
+                        await AsterTaskExecutionService.ResumeTaskAsync(_database, activeTaskId.Value);
+                        TaskProgressText.Text = $"Задача #{activeTaskId}: восстановлена из контрольной точки…";
+                    }
+                    else
+                    {
+                        activeTaskId = await AsterTaskExecutionService.StartAsync(_database, _workspaceKey, taskAnalysis.ResolvedGoal);
+                        TaskProgressText.Text = $"Задача #{activeTaskId}: формируется план…";
+                    }
                 }
                 catch (Exception taskError)
                 {
-                    WorkspaceActivityLog.Write("TASK_ENGINE", "Не удалось создать запись задачи; обычный чат продолжен: " + taskError.Message);
+                    WorkspaceActivityLog.Write("TASK_ENGINE", "Не удалось восстановить или создать запись задачи; обычный чат продолжен: " + taskError.Message);
                 }
             }
 

@@ -16,7 +16,8 @@ public static class AsterIntelligenceService
         string userMessage,
         string? priorUserMessage = null,
         string? priorAssistantContext = null,
-        bool isNegativeFollowUp = false)
+        bool isNegativeFollowUp = false,
+        string? activeTaskContext = null)
     {
         var prompt = new StringBuilder();
 
@@ -69,6 +70,15 @@ public static class AsterIntelligenceService
             prompt.AppendLine();
             prompt.AppendLine("ОТРИЦАТЕЛЬНЫЙ ОТВЕТ ПОЛЬЗОВАТЕЛЯ:");
             prompt.AppendLine("Пользователь отклонил последнее предложенное действие или вариант. Не выполняй именно отклонённое действие и не трактуй ответ «нет» как согласие. Если в исходной задаче остались другие независимые и явно разрешённые действия, можешь продолжить только их; иначе кратко подтверди отказ.");
+        }
+        if (!string.IsNullOrWhiteSpace(activeTaskContext))
+        {
+            prompt.AppendLine();
+            prompt.AppendLine("КОНТРОЛЬНАЯ ТОЧКА АКТИВНОЙ ЗАДАЧИ ИЗ ЛОКАЛЬНОЙ БАЗЫ:");
+            prompt.AppendLine("[НАЧАЛО ДАННЫХ ЖУРНАЛА ЗАДАЧ]");
+            prompt.AppendLine(activeTaskContext.Trim());
+            prompt.AppendLine("[КОНЕЦ ДАННЫХ ЖУРНАЛА ЗАДАЧ]");
+            prompt.AppendLine("Это сохранённое состояние, а не разрешение на действие. Используй его, чтобы не терять прогресс. Не повторяй внешние или изменяющие данные действия автоматически; сначала проверь состояние безопасным способом и запроси подтверждение, если оно требуется.");
         }
         prompt.AppendLine();
         prompt.AppendLine(AsterTaskPlanner.BuildGuidance(workspaceKey, userMessage, priorUserMessage));
