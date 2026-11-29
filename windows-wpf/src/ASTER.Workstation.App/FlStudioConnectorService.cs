@@ -309,6 +309,7 @@ import channels
 import patterns
 import arrangement
 import ui
+import plugins
 
 _BRIDGE_DIR = os.path.dirname(os.path.abspath(__file__))
 _COMMAND_FILE = os.path.join(_BRIDGE_DIR, "aster_command.json")
@@ -345,16 +346,38 @@ def _process_command():
 
         if action == "play":
             transport.start()
-            message = "Воспроизведение запущено."
+            if not transport.isPlaying():
+                raise RuntimeError("FL Studio не подтвердила запуск воспроизведения.")
+            message = "Воспроизведение запущено и подтверждено состоянием Transport."
         elif action == "stop":
             transport.stop()
-            message = "Воспроизведение остановлено."
+            if transport.isPlaying():
+                raise RuntimeError("FL Studio всё ещё сообщает, что воспроизведение активно.")
+            message = "Воспроизведение остановлено и подтверждено состоянием Transport."
         elif action == "set_tempo":
             tempo = float(params.get("tempo", 120))
             if tempo < 20 or tempo > 300:
                 raise ValueError("Темп должен быть от 20 до 300 BPM.")
             mixer.setCurrentTempo(tempo)
-            message = "Темп установлен: " + str(tempo) + " BPM."
+            actual_tempo = float(mixer.getCurrentTempo())
+            if abs(actual_tempo - tempo) > 0.05:
+                raise RuntimeError("FL Studio вернула другой темп: " + str(actual_tempo) + " BPM.")
+            message = "Темп установлен и прочитан обратно: " + str(actual_tempo) + " BPM."
+        elif action == "read_status":
+            tempo = float(mixer.getCurrentTempo())
+            playing = bool(transport.isPlaying())
+            pattern = int(patterns.patternNumber())
+            channel_count = int(channels.channelCount())
+            selected_index = int(channels.selectedChannel(1))
+            selected_name = "не выбран"
+            selected_plugin = "не определён"
+            if selected_index >= 0:
+                selected_name = str(channels.getChannelName(selected_index))
+                selected_plugin = str(plugins.getPluginName(selected_index))
+            message = ("Состояние FL Studio: темп " + str(tempo) + " BPM; воспроизведение: " +
+                ("идёт" if playing else "остановлено") + "; паттерн " + str(pattern) +
+                "; каналов " + str(channel_count) + "; выбранный канал: " + selected_name +
+                "; инструмент: " + selected_plugin + ".")
         elif action == "open_plugin_picker":
             ui.showPicker(0, 0)
             message = "Открыт выбор инструментов. Выбери плагин в FL Studio."
@@ -371,8 +394,10 @@ def _process_command():
                 if step_index < 0 or step_index > 63:
                     raise ValueError("Номер шага должен быть от 0 до 63.")
                 channels.setGridBit(channel_index, step_index, 1)
+                if int(channels.getGridBit(channel_index, step_index)) != 1:
+                    raise RuntimeError("FL Studio не подтвердила шаг " + str(step_index + 1) + ".")
                 added += 1
-            message = "Добавлено шагов в выбранный канал: " + str(added) + "."
+            message = "Добавлено и проверено шагов в выбранном канале: " + str(added) + "."
         elif action == "add_notes":
             channel_index = channels.selectedChannel(1)
             if channel_index < 0:
@@ -390,7 +415,9 @@ def _process_command():
                 channels.setGridBit(channel_index, step_index, 1)
                 channels.setStepParameterByIndex(channel_index, pattern_index, step_index, 0, pitch)
                 channels.setStepParameterByIndex(channel_index, pattern_index, step_index, 1, velocity)
-            message = "MIDI-мотив создан в выбранном канале: " + str(len(notes)) + " нот."
+                if int(channels.getGridBit(channel_index, step_index)) != 1:
+                    raise RuntimeError("FL Studio не подтвердила MIDI-шаг " + str(step_index + 1) + ".")
+            message = "MIDI-шаги записаны; наличие каждого шага подтверждено Channel Rack. Высота и velocity заданы выбранными параметрами."
         elif action == "add_marker":
             marker_name = str(params.get("name", "ASTER marker"))[:64]
             tick = int(params.get("tick", 0))
