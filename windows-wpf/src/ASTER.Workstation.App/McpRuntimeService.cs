@@ -80,12 +80,16 @@ internal static class McpRuntimeService
             };
             if (toolDefinitions.Count > 0) payload["tools"] = toolDefinitions.DeepClone();
 
-            using var response = await Http.PostAsync(api,
-                new StringContent(payload.ToJsonString(), Encoding.UTF8, "application/json"), cancellationToken);
-            var responseText = await response.Content.ReadAsStringAsync(cancellationToken);
-            if (!response.IsSuccessStatusCode)
-                throw new InvalidOperationException($"Ollama вернула HTTP {(int)response.StatusCode}: {responseText}");
-            var root = JsonNode.Parse(responseText) ?? throw new InvalidOperationException("Пустой ответ Ollama.");
+            JsonNode root;
+            using (await AsterResourceIntelligenceService.AcquireModelSlotAsync(cancellationToken))
+            {
+                using var response = await Http.PostAsync(api,
+                    new StringContent(payload.ToJsonString(), Encoding.UTF8, "application/json"), cancellationToken);
+                var responseText = await response.Content.ReadAsStringAsync(cancellationToken);
+                if (!response.IsSuccessStatusCode)
+                    throw new InvalidOperationException($"Ollama вернула HTTP {(int)response.StatusCode}: {responseText}");
+                root = JsonNode.Parse(responseText) ?? throw new InvalidOperationException("Пустой ответ Ollama.");
+            }
             var message = root["message"] as JsonObject ?? throw new InvalidOperationException("Ollama не вернула объект message.");
             var calls = message["tool_calls"] as JsonArray;
             if (calls is null || calls.Count == 0)

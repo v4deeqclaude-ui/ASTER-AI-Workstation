@@ -278,7 +278,8 @@ public partial class ChatWindow : UserControl
 
         try
         {
-            var history = await ReadRecentMessagesAsync(24);
+            var resourceProfile = AsterResourceIntelligenceService.GetProfile();
+            var history = await ReadRecentMessagesAsync(resourceProfile.MaxHistoryMessages);
             var conversationContext = AsterConversationContextService.Analyze(history, text);
             var priorUserMessage = conversationContext.PriorUserMessage;
             var priorUserMessageForIntent = conversationContext.IsNegativeReply ? null : priorUserMessage;
@@ -348,19 +349,20 @@ public partial class ChatWindow : UserControl
             var shouldSearchMemory = AsterPerformanceIntelligenceService.ShouldSearchMemory(memoryQuery);
             var memories = shouldSearchMemory
                 ? await AsterMemoryService.SearchAsync(
-                    _database, memoryQuery, 6, _workspaceKey, queryEmbedding, settings.OllamaEmbeddingModel)
+                    _database, memoryQuery, resourceProfile.MaxMemoryFacts, _workspaceKey, queryEmbedding, settings.OllamaEmbeddingModel)
                 : new List<AsterMemoryEntry>();
             WorkspaceActivityLog.Write("PERFORMANCE",
                 shouldSearchMemory
                     ? $"Поиск памяти: {memorySearchTimer.ElapsedMilliseconds} мс; найдено {memories.Count} записей."
                     : "Поиск памяти пропущен: короткий социальный ответ.");
+            var adaptiveRuleLimit = Math.Min(5, Math.Max(2, resourceProfile.MaxMemoryFacts / 2));
             var adaptiveRules = await AsterMemoryService.GetByCategoryAsync(
-                _database, "Адаптивные правила", limit: 5);
-            memories = memories
-                .Where(item => !string.Equals(item.Category, "Адаптивные правила", StringComparison.OrdinalIgnoreCase))
-                .Concat(adaptiveRules)
+                _database, "Адаптивные правила", limit: adaptiveRuleLimit);
+            memories = adaptiveRules
+                .Concat(memories.Where(item => !string.Equals(
+                    item.Category, "Адаптивные правила", StringComparison.OrdinalIgnoreCase)))
                 .DistinctBy(item => item.Id)
-                .Take(12)
+                .Take(resourceProfile.MaxMemoryFacts)
                 .ToList();
 
             var promptTimer = Stopwatch.StartNew();
