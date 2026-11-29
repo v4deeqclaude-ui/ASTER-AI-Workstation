@@ -16,7 +16,8 @@ internal static class McpRuntimeService
         List<(string Role, string Content)> history,
         IReadOnlyList<McpServerEntry> configuredServers,
         Func<string, string, Task<bool>> approveToolCall,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        Func<AsterTaskActionEvent, Task>? onActionEvent = null)
     {
         await using var httpSessions = new McpHttpSessionPool();
         var servers = configuredServers.Where(x => x.Enabled).ToList();
@@ -90,7 +91,8 @@ internal static class McpRuntimeService
                 var match = tools.FirstOrDefault(x => string.Equals(x.Tool["name"]?.GetValue<string>(), name, StringComparison.Ordinal));
                 if (match.Server is null)
                 {
-                     messages.Add(new JsonObject { ["role"] = "tool", ["tool_name"] = name, ["content"] = "[ASTER_TOOL_STATUS: UNVERIFIED] Ошибка: неизвестный инструмент." });
+                    messages.Add(new JsonObject { ["role"] = "tool", ["tool_name"] = name, ["content"] = "[ASTER_TOOL_STATUS: UNVERIFIED] Ошибка: неизвестный инструмент." });
+                    await NotifyActionAsync(onActionEvent, new AsterTaskActionEvent(name, "UNVERIFIED", "Инструмент не найден; выполнение не подтверждено."));
                     continue;
                 }
 
@@ -99,6 +101,7 @@ internal static class McpRuntimeService
                 if (!await approveToolCall(display, argsText))
                 {
                     messages.Add(new JsonObject { ["role"] = "tool", ["tool_name"] = name, ["content"] = "[ASTER_TOOL_STATUS: NOT_EXECUTED] Пользователь отклонил выполнение инструмента. Действие не выполнялось." });
+                    await NotifyActionAsync(onActionEvent, new AsterTaskActionEvent(display, "NOT_EXECUTED", "Пользователь не разрешил выполнение; действие не выполнялось."));
                     continue;
                 }
 
@@ -110,10 +113,18 @@ internal static class McpRuntimeService
                         originalToolName = originalToolName[prefix.Length..];
                     var result = await CallToolAsync(match.Server, originalToolName, arguments, httpSessions, cancellationToken);
                     messages.Add(new JsonObject { ["role"] = "tool", ["tool_name"] = name, ["content"] = result });
+                    var actionStatus = ExtractActionStatus(result);
+                    var actionSummary = actionStatus == "FAILED"
+                        ? "Инструмент вернул ошибку."
+                        : actionStatus == "RESPONSE_RECEIVED"
+                            ? "Получен ответ инструмента; фактическое изменение ещё требует проверки."
+                            : "Результат инструмента не подтверждает успешное изменение.";
+                    await NotifyActionAsync(onActionEvent, new AsterTaskActionEvent(display, actionStatus, actionSummary));
                 }
                 catch (Exception ex)
                 {
                     messages.Add(new JsonObject { ["role"] = "tool", ["tool_name"] = name, ["content"] = "[ASTER_TOOL_STATUS: FAILED] Ошибка MCP: " + ex.Message });
+                    await NotifyActionAsync(onActionEvent, new AsterTaskActionEvent(display, "FAILED", "Инструмент завершился ошибкой: " + ex.Message));
                 }
             }
         }
@@ -262,6 +273,26 @@ internal static class McpRuntimeService
         ["запиши"] = new[] { "write", "save", "record" },
         ["получи"] = new[] { "get", "fetch", "read" }
     };
+
+    private static async Task NotifyActionAsync(
+        Func<AsterTaskActionEvent, Task>? callback,
+        AsterTaskActionEvent action)
+    {
+        if (callback is null) return;
+        try { await callback(action); }
+        catch (Exception ex)
+        {
+            WorkspaceActivityLog.Write("TASK_ENGINE", "Не удалось записать событие инструмента: " + ex.Message);
+        }
+    }
+
+    private static string ExtractActionStatus(string result)
+    {
+        if (result.Contains("[ASTER_TOOL_STATUS: FAILED]", StringComparison.OrdinalIgnoreCase)) return "FAILED";
+        if (result.Contains("[ASTER_TOOL_STATUS: NOT_EXECUTED]", StringComparison.OrdinalIgnoreCase)) return "NOT_EXECUTED";
+        if (result.Contains("[ASTER_TOOL_STATUS: RESPONSE_RECEIVED]", StringComparison.OrdinalIgnoreCase)) return "RESPONSE_RECEIVED";
+        return "UNVERIFIED";
+    }
 
     private static string FormatToolResult(JsonObject result)
     {
