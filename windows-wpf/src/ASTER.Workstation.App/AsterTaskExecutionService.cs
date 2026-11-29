@@ -42,7 +42,7 @@ public static class AsterTaskExecutionService
             SELECT last_insert_rowid();
             """;
         command.Parameters.AddWithValue("$workspace", string.IsNullOrWhiteSpace(workspace) ? "CHAT" : workspace);
-        command.Parameters.AddWithValue("$goal", goal.Trim().Length > 4000 ? goal.Trim()[..4000] : goal.Trim());
+        command.Parameters.AddWithValue("$goal", SanitizeStoredText(goal, 4000));
         command.Parameters.AddWithValue("$now", DateTime.UtcNow.ToString("O"));
         return (long)(await command.ExecuteScalarAsync(cancellationToken) ?? 0L);
     }
@@ -50,7 +50,7 @@ public static class AsterTaskExecutionService
     public static IReadOnlyList<string> ExtractPlanSteps(string answer, string goal)
     {
         var steps = PlanLine.Matches(answer ?? "")
-            .Select(match => Regex.Replace(match.Groups[1].Value.Trim(), @"\s+", " "))
+            .Select(match => SanitizeStoredText(Regex.Replace(match.Groups[1].Value.Trim(), @"\s+", " "), 240))
             .Where(value => value.Length is >= 8 and <= 240)
             .Where(value => !value.StartsWith("готово:", StringComparison.OrdinalIgnoreCase) &&
                 !value.StartsWith("проверено:", StringComparison.OrdinalIgnoreCase) &&
@@ -61,7 +61,7 @@ public static class AsterTaskExecutionService
 
         return steps.Length >= 2
             ? steps
-            : new[] { "Выполнить и проверить цель: " + (goal ?? "").Trim() };
+            : new[] { "Выполнить и проверить цель: " + SanitizeStoredText(goal, 200) };
     }
 
     public static async Task SavePlanAsync(
@@ -72,7 +72,7 @@ public static class AsterTaskExecutionService
     {
         var normalized = (steps ?? Array.Empty<string>())
             .Where(x => !string.IsNullOrWhiteSpace(x))
-            .Select(x => x.Trim().Length > 240 ? x.Trim()[..240] : x.Trim())
+            .Select(x => SanitizeStoredText(x, 240))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .Take(5)
             .ToArray();
@@ -139,7 +139,7 @@ public static class AsterTaskExecutionService
             insert.Parameters.AddWithValue("$taskId", taskId);
             insert.Parameters.AddWithValue("$tool", Limit(action.ToolName, 160));
             insert.Parameters.AddWithValue("$status", Limit(action.Status, 40));
-            insert.Parameters.AddWithValue("$summary", Limit(action.Summary, 500));
+            insert.Parameters.AddWithValue("$summary", SanitizeStoredText(action.Summary, 500));
             insert.Parameters.AddWithValue("$now", now);
             await insert.ExecuteNonQueryAsync(cancellationToken);
         }
@@ -280,6 +280,21 @@ public static class AsterTaskExecutionService
             _ => snapshot.Status
         };
         return $"Задача #{snapshot.Id}: {state} · этапов: {snapshot.StepCount} · действий инструментов: {snapshot.ActionCount}";
+    }
+
+    public static string SanitizeStoredText(string? value, int maxLength = 500)
+    {
+        var safe = (value ?? "").Replace("\\r", " ").Replace("\\n", " ").Trim();
+        var sensitiveMarkers = new[]
+        {
+            "парол", "api key", "api_key", "access token", "access_token",
+            "refresh token", "refresh_token", "bearer ", "secret", "секрет",
+            "приватный ключ", "private key", "credit card", "cvv", "iban",
+            "номер карты", "код безопасности"
+        };
+        if (sensitiveMarkers.Any(marker => safe.Contains(marker, StringComparison.OrdinalIgnoreCase)))
+            return "[Текст скрыт: возможные чувствительные данные]";
+        return safe.Length > maxLength ? safe[..maxLength] : safe;
     }
 
     private static string Limit(string? value, int maxLength)
