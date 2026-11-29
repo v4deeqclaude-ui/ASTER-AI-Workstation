@@ -91,7 +91,7 @@ public static class AsterReasoningService
         var current = (userMessage ?? "").Trim();
         var isFollowUp = AsterIntentAnalyzer.IsContextualFollowUp(current, priorUserMessage);
         var goal = isFollowUp
-            ? priorUserMessage!.Trim() + "\\nУточнение пользователя: " + current
+            ? priorUserMessage!.Trim() + "\nУточнение пользователя: " + current
             : current;
         var intent = AsterIntentAnalyzer.Analyze(current, priorUserMessage);
         var constraints = ExtractConstraints(goal);
