@@ -13,6 +13,7 @@ public sealed class AsterResourceIntelligenceTests
 
         Assert.Equal(1, profile.MaxConcurrentModelCalls);
         Assert.Equal(6, profile.MaxMemoryFacts);
+        Assert.Equal(12, profile.MaxHistoryMessages);
         Assert.Equal(6_000, profile.MaxSkillContextCharacters);
         Assert.Equal(4, profile.ProcessorCount);
     }
@@ -24,6 +25,7 @@ public sealed class AsterResourceIntelligenceTests
             12L * 1024 * 1024 * 1024, processorCount: 8);
 
         Assert.Equal(8, profile.MaxMemoryFacts);
+        Assert.Equal(18, profile.MaxHistoryMessages);
         Assert.Equal(9_000, profile.MaxSkillContextCharacters);
         Assert.Equal(1, profile.MaxConcurrentModelCalls);
     }
@@ -35,6 +37,7 @@ public sealed class AsterResourceIntelligenceTests
             64L * 1024 * 1024 * 1024, processorCount: 32);
 
         Assert.Equal(12, profile.MaxMemoryFacts);
+        Assert.Equal(24, profile.MaxHistoryMessages);
         Assert.Equal(12_000, profile.MaxSkillContextCharacters);
         Assert.Equal(1, profile.MaxConcurrentModelCalls);
     }
