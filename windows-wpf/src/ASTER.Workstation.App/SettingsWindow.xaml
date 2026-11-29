@@ -1,8 +1,8 @@
 <Window x:Class="ASTER.Workstation.App.SettingsWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="ASTER — настройки" Height="760" Width="720"
-        MinHeight="650" MinWidth="650" ResizeMode="CanResize" WindowStartupLocation="CenterOwner"
+        Title="ASTER — настройки" Height="820" Width="720"
+        MinHeight="700" MinWidth="650" ResizeMode="CanResize" WindowStartupLocation="CenterOwner"
         Background="{StaticResource WindowBrush}" Foreground="{StaticResource TextBrush}">
     <Grid Margin="25">
         <Grid.RowDefinitions>
@@ -54,6 +54,22 @@
                 </WrapPanel>
                 <TextBlock Text="GitHub: локальный коннектор — инфраструктура. Для реального доступа к репозиториям ещё нужны настройка GitHub App, публичный HTTPS-сервер и защищённый обмен installation token."
                            TextWrapping="Wrap" FontSize="10" Foreground="{StaticResource MutedBrush}" Margin="0,10,0,0"/>
+                <Border Background="#0D1B29" BorderBrush="#24516A" BorderThickness="1" CornerRadius="10" Padding="12" Margin="0,12,0,0">
+                    <StackPanel>
+                        <TextBlock Text="GITHUB · АВТОРИЗАЦИЯ ASTER" FontSize="10" Foreground="{StaticResource AccentBrush}" FontWeight="SemiBold"/>
+                        <TextBlock Text="Подключи аккаунт GitHub через подтверждение на сайте. Пароль и Client Secret ASTER не запрашивает."
+                                   TextWrapping="Wrap" FontSize="10" Foreground="{StaticResource MutedBrush}" Margin="0,5,0,8"/>
+                        <WrapPanel>
+                            <Button x:Name="ConnectGitHubButton" Content="Подключить GitHub" Click="ConnectGitHub_Click"
+                                    Padding="13,7" Margin="0,0,8,0" Background="{StaticResource AccentBrush}"
+                                    Foreground="#17191D" BorderBrush="{StaticResource AccentBrush}" FontWeight="SemiBold"/>
+                            <Button x:Name="DisconnectGitHubButton" Content="Отключить" Click="DisconnectGitHub_Click" Padding="13,7"/>
+                        </WrapPanel>
+                        <TextBlock x:Name="GitHubAuthStatusText" Text="GitHub не подключён." TextWrapping="Wrap" FontSize="11" Margin="0,8,0,0"/>
+                        <TextBlock x:Name="GitHubDeviceCodeText" Text="" FontSize="18" FontWeight="Bold"
+                                   Foreground="{StaticResource AccentBrush}" Margin="0,5,0,0"/>
+                    </StackPanel>
+                </Border>
             </StackPanel>
         </Border>
         <Border Grid.Row="4" Background="#101F2D" BorderBrush="#24516A" BorderThickness="1" CornerRadius="14" Padding="10" Margin="0,0,0,12">
