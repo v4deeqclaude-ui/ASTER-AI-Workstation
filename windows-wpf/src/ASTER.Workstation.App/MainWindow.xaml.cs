@@ -61,7 +61,10 @@ public partial class MainWindow : Window
 
     private void OllamaMonitor_StatusChanged(OllamaConnectionSnapshot snapshot)
     {
+        if (Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished) return;
         Dispatcher.BeginInvoke(() =>
+        {
+            if (!IsLoaded || Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished) return;
         {
             OllamaStatusButton.Content = snapshot.State switch
             {
