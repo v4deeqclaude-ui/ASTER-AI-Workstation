@@ -111,7 +111,9 @@ public static class AsterMemoryService
             ON CONFLICT(NormalizedFact) DO UPDATE SET
                 UpdatedUtc = excluded.UpdatedUtc,
                 Confidence = MAX(AsterMemories.Confidence, excluded.Confidence),
-                SourceWorkspace = excluded.SourceWorkspace,
+                SourceWorkspace = CASE
+                    WHEN AsterMemories.SourceWorkspace = excluded.SourceWorkspace THEN excluded.SourceWorkspace
+                    ELSE AsterMemories.SourceWorkspace END,
                 EmbeddingJson = COALESCE(excluded.EmbeddingJson, AsterMemories.EmbeddingJson),
                 EmbeddingModel = COALESCE(excluded.EmbeddingModel, AsterMemories.EmbeddingModel);
             """;
@@ -216,7 +218,9 @@ public static class AsterMemoryService
                 Fact=excluded.Fact,
                 UpdatedUtc=excluded.UpdatedUtc,
                 Confidence=MAX(AsterMemories.Confidence, excluded.Confidence),
-                SourceWorkspace=excluded.SourceWorkspace,
+                SourceWorkspace=CASE
+                    WHEN AsterMemories.SourceWorkspace=excluded.SourceWorkspace THEN excluded.SourceWorkspace
+                    ELSE AsterMemories.SourceWorkspace END,
                 SourceExcerpt=excluded.SourceExcerpt,
                 Status='active',
                 EmbeddingJson=COALESCE(excluded.EmbeddingJson, AsterMemories.EmbeddingJson),
