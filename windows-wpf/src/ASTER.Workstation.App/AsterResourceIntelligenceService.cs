@@ -5,6 +5,7 @@ public sealed record AsterResourceProfile(
     long AvailableMemoryBytes,
     int MaxConcurrentModelCalls,
     int MaxMemoryFacts,
+    int MaxHistoryMessages,
     int MaxSkillContextCharacters);
 
 /// <summary>
@@ -34,6 +35,7 @@ public static class AsterResourceIntelligenceService
         var memoryGiB = memory / 1024d / 1024d / 1024d;
 
         var memoryFacts = memoryGiB < 8 ? 6 : memoryGiB < 16 ? 8 : 12;
+        var historyMessages = memoryGiB < 8 ? 12 : memoryGiB < 16 ? 18 : 24;
         var skillCharacters = memoryGiB < 8 ? 6_000 : memoryGiB < 16 ? 9_000 : 12_000;
 
         return new AsterResourceProfile(
@@ -41,6 +43,7 @@ public static class AsterResourceIntelligenceService
             memory,
             MaxConcurrentModelCalls: 1,
             MaxMemoryFacts: memoryFacts,
+            MaxHistoryMessages: historyMessages,
             MaxSkillContextCharacters: skillCharacters);
     }
 
