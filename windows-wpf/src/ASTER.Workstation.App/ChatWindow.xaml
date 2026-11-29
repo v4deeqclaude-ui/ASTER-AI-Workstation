@@ -94,6 +94,7 @@
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
                 <Button x:Name="AttachButton" Grid.Column="0" Width="42" Height="44"
                         MinWidth="42" MinHeight="44" Padding="0" Margin="0,0,8,0"
@@ -151,7 +152,12 @@
                              VerticalContentAlignment="Center"
                              KeyDown="MessageInput_KeyDown"/>
                 </Border>
-                <Button x:Name="SendButton" Grid.Column="2" Content="➤" FontSize="20"
+                <Button x:Name="CancelButton" Grid.Column="2" Content="■" FontSize="14"
+                        Width="40" Height="44" Margin="8,0,0,0" Padding="0"
+                        Background="#4A2830" Foreground="#FFD2D7"
+                        BorderBrush="#A94D5B" Click="CancelSend_Click"
+                        ToolTip="Отменить текущий запрос" Visibility="Collapsed"/>
+                <Button x:Name="SendButton" Grid.Column="3" Content="➤" FontSize="20"
                         Width="44" Height="44" Margin="8,0,0,0" Padding="0"
                         Background="#0E9FCB" Foreground="#FFFFFF"
                         BorderBrush="#38D5FF" FontWeight="SemiBold" Click="Send_Click"
