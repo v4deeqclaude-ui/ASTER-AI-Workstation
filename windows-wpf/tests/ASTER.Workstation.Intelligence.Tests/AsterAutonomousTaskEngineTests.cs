@@ -138,9 +138,10 @@ public sealed class AsterAutonomousTaskEngineTests
             Assert.NotNull(blocked);
             Assert.Equal("Blocked", blocked!.Status);
 
-            await AsterTaskExecutionService.MarkFailedAsync(database, blockedTask, "Требуется ручное вмешательство.");
-            await AsterTaskExecutionService.ResumeTaskAsync(database, blockedTask);
-            var failed = await AsterTaskExecutionService.GetLatestActiveAsync(database, "CHAT");
+            var failedTask = await AsterTaskExecutionService.StartAsync(database, "MUSIC", "Выполни отдельную проверку.");
+            await AsterTaskExecutionService.MarkFailedAsync(database, failedTask, "Требуется ручное вмешательство.");
+            await AsterTaskExecutionService.ResumeTaskAsync(database, failedTask);
+            var failed = await AsterTaskExecutionService.GetLatestActiveAsync(database, "MUSIC");
             Assert.NotNull(failed);
             Assert.Equal("Failed", failed!.Status);
         }
