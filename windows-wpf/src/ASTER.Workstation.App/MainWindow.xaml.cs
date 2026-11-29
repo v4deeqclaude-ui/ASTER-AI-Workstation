@@ -301,8 +301,10 @@ public partial class MainWindow : Window
     private void Music_Click(object sender, RoutedEventArgs e)
     {
         SetActiveNavigation(NavMusic);
-        OpenAiWorkspace("MUSIC", "МУЗЫКА",
-            "Ты — помощник ASTER для подготовки музыкальных задач. Превращай запрос пользователя в подробное техническое задание и промт: жанр, настроение, темп, инструменты, вокал, структура, длительность, динамика, микс и ограничения. Не заявляй, что музыка уже создана: пока готовь промт и уточняй важные детали.");
+        HomePage.Visibility = Visibility.Collapsed;
+        EmbeddedPage.Content = new MusicWorkspaceControl();
+        EmbeddedPage.Visibility = Visibility.Visible;
+        WorkspaceActivityLog.Write("NAVIGATION", "Открыта музыкальная мастерская ASTER с FL Studio Connector.");
     }
 
     private void OpenAiWorkspace(string key, string title, string prompt)
