@@ -226,8 +226,29 @@ public partial class ChatWindow : UserControl
         WorkspaceActivityLog.Write("CHAT", $"Отправлено сообщение в раздел «{_sectionTitle}» (символов: {promptText.Length}, вложений: {_attachments.Count}).");
         AddMessage("user", string.IsNullOrWhiteSpace(text) ? "Материалы: " + string.Join(", ", _attachments.Select(Path.GetFileName)) : text);
         await SaveMessageAsync("user", promptText);
-        try { await AsterMemoryService.CaptureFromUserMessageAsync(_database, _workspaceKey, text); }
-        catch (Exception memoryError) { WorkspaceActivityLog.Write("MEMORY", "Не удалось сохранить воспоминание: " + memoryError.Message); }
+        try
+        {
+            float[]? capturedEmbedding = null;
+            if (AsterMemoryService.TryBuildMemoryCandidate(text, out _, out _, out _))
+            {
+                try
+                {
+                    capturedEmbedding = await OllamaEmbeddingClient.GetEmbeddingAsync(
+                        settings.OllamaEndpoint, settings.OllamaEmbeddingModel, text);
+                }
+                catch (Exception embeddingError)
+                {
+                    WorkspaceActivityLog.Write("MEMORY", "Сохранение продолжится без семантического вектора: " + embeddingError.Message);
+                }
+            }
+
+            await AsterMemoryService.CaptureFromUserMessageAsync(
+                _database, _workspaceKey, text, capturedEmbedding, settings.OllamaEmbeddingModel);
+        }
+        catch (Exception memoryError)
+        {
+            WorkspaceActivityLog.Write("MEMORY", "Не удалось сохранить воспоминание: " + memoryError.Message);
+        }
         _attachments.Clear();
         UpdateAttachmentsLabel();
         StatusText.Text = "ASTER обращается к Qwen…";
@@ -246,7 +267,19 @@ public partial class ChatWindow : UserControl
             // Put the latest request first so the memory search budget prioritizes the current intent,
             // while still retaining earlier turns for short follow-ups such as "continue" or "do it".
             var memoryQuery = string.Join(" ", userTurns.TakeLast(4).Reverse());
-            var memories = await AsterMemoryService.SearchAsync(_database, memoryQuery, 6, _workspaceKey);
+            float[]? queryEmbedding = null;
+            try
+            {
+                queryEmbedding = await OllamaEmbeddingClient.GetEmbeddingAsync(
+                    settings.OllamaEndpoint, settings.OllamaEmbeddingModel, memoryQuery);
+            }
+            catch (Exception embeddingError)
+            {
+                WorkspaceActivityLog.Write("MEMORY", "Семантический поиск недоступен; используется обычный поиск: " + embeddingError.Message);
+            }
+
+            var memories = await AsterMemoryService.SearchAsync(
+                _database, memoryQuery, 6, _workspaceKey, queryEmbedding, settings.OllamaEmbeddingModel);
             var intelligencePrompt = AsterIntelligenceService.BuildSystemPrompt(
                 _workspaceKey, _sectionTitle, _systemPrompt, memories, text, priorUserMessage);
             history.Insert(0, ("system", intelligencePrompt));
