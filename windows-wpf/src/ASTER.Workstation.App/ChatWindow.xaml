@@ -133,11 +133,11 @@
                         ToolTip="Отправить сообщение"/>
             </Grid>
             <UniformGrid Columns="5" Margin="0,9,0,0">
-                <Button Content="♧&#10;Анализ" Tag="Проанализируй мою задачу и предложи план действий." Click="QuickAction_Click" Margin="2" Padding="5,6" FontSize="11" Background="#102A3E" BorderBrush="#1C668A"/>
-                <Button Content="⚒&#10;Создание" Tag="Помоги создать новый проект. Предложи структуру и этапы." Click="QuickAction_Click" Margin="2" Padding="5,6" FontSize="11" Background="#102A3E" BorderBrush="#1C668A"/>
-                <Button Content="◇&#10;Помощь" Tag="Помоги мне разобраться с задачей пошагово." Click="QuickAction_Click" Margin="2" Padding="5,6" FontSize="11" Background="#102A3E" BorderBrush="#1C668A"/>
-                <Button Content="✧&#10;Идеи" Tag="Предложи несколько интересных идей для моей задачи." Click="QuickAction_Click" Margin="2" Padding="5,6" FontSize="11" Background="#102A3E" BorderBrush="#1C668A"/>
-                <Button Content="⌘&#10;Код" Tag="Помоги написать или объяснить код. Сначала уточни задачу." Click="QuickAction_Click" Margin="2" Padding="5,6" FontSize="11" Background="#102A3E" BorderBrush="#1C668A"/>
+                <Button x:Name="QuickActionAnalyze" Content="♧&#10;Анализ" Tag="Проанализируй мою задачу и предложи план действий." Click="QuickAction_Click" Margin="2" Padding="5,6" FontSize="11" Background="#102A3E" BorderBrush="#1C668A"/>
+                <Button x:Name="QuickActionCreate" Content="⚒&#10;Создание" Tag="Помоги создать новый проект. Предложи структуру и этапы." Click="QuickAction_Click" Margin="2" Padding="5,6" FontSize="11" Background="#102A3E" BorderBrush="#1C668A"/>
+                <Button x:Name="QuickActionArrange" Content="◇&#10;Помощь" Tag="Помоги мне разобраться с задачей пошагово." Click="QuickAction_Click" Margin="2" Padding="5,6" FontSize="11" Background="#102A3E" BorderBrush="#1C668A"/>
+                <Button x:Name="QuickActionSound" Content="✧&#10;Идеи" Tag="Предложи несколько интересных идей для моей задачи." Click="QuickAction_Click" Margin="2" Padding="5,6" FontSize="11" Background="#102A3E" BorderBrush="#1C668A"/>
+                <Button x:Name="QuickActionExport" Content="⌘&#10;Код" Tag="Помоги написать или объяснить код. Сначала уточни задачу." Click="QuickAction_Click" Margin="2" Padding="5,6" FontSize="11" Background="#102A3E" BorderBrush="#1C668A"/>
             </UniformGrid>
         </StackPanel>
     </Grid>
