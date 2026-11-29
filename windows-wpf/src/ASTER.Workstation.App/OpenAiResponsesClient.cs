@@ -18,25 +18,39 @@ public static class OpenAiResponsesClient
     {
         if (string.IsNullOrWhiteSpace(apiKey))
             throw new InvalidOperationException("Не сохранён API-ключ облачной модели. Открой настройки ASTER.");
-
         if (string.IsNullOrWhiteSpace(model))
             throw new InvalidOperationException("Не указана облачная модель.");
 
         using var request = new HttpRequestMessage(HttpMethod.Post, "https://api.openai.com/v1/responses");
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey.Trim());
-
         var input = history.Select(item => new
         {
             role = item.Role is "assistant" or "system" or "developer" ? item.Role : "user",
             content = item.Content
         }).ToArray();
-
         request.Content = new StringContent(
             JsonSerializer.Serialize(new { model = model.Trim(), input }),
             Encoding.UTF8,
             "application/json");
 
-        using var response = await SendRequestAsync(request, proxyAddress, cancellationToken);
+        if (string.IsNullOrWhiteSpace(proxyAddress))
+        {
+            using var response = await DefaultHttp.SendAsync(request, cancellationToken);
+            return await ReadAnswerAsync(response, cancellationToken);
+        }
+
+        if (!Uri.TryCreate(proxyAddress.Trim(), UriKind.Absolute, out var proxyUri) ||
+            (proxyUri.Scheme != Uri.UriSchemeHttp && proxyUri.Scheme != Uri.UriSchemeHttps))
+            throw new InvalidOperationException("Неверный адрес прокси. Укажи адрес вида http://127.0.0.1:10809.");
+
+        using var handler = new HttpClientHandler { Proxy = new WebProxy(proxyUri), UseProxy = true };
+        using var client = new HttpClient(handler) { Timeout = TimeSpan.FromMinutes(2) };
+        using var proxiedResponse = await client.SendAsync(request, cancellationToken);
+        return await ReadAnswerAsync(proxiedResponse, cancellationToken);
+    }
+
+    private static async Task<string> ReadAnswerAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+    {
         var body = await response.Content.ReadAsStringAsync(cancellationToken);
         if (!response.IsSuccessStatusCode)
         {
@@ -74,53 +88,5 @@ public static class OpenAiResponsesClient
         if (string.IsNullOrWhiteSpace(answer))
             throw new InvalidOperationException("Облачная модель вернула пустой ответ.");
         return answer;
-    }
-
-    private static async Task<HttpResponseMessage> SendRequestAsync(
-        HttpRequestMessage request,
-        string? proxyAddress,
-        CancellationToken cancellationToken)
-    {
-        if (string.IsNullOrWhiteSpace(proxyAddress))
-            return await DefaultHttp.SendAsync(request, cancellationToken);
-
-        if (!Uri.TryCreate(proxyAddress.Trim(), UriKind.Absolute, out var proxyUri) ||
-            (proxyUri.Scheme != Uri.UriSchemeHttp && proxyUri.Scheme != Uri.UriSchemeHttps))
-            throw new InvalidOperationException("Неверный адрес прокси. Укажи адрес вида http://127.0.0.1:10809.");
-
-        var handler = new HttpClientHandler
-        {
-            Proxy = new WebProxy(proxyUri),
-            UseProxy = true
-        };
-        var client = new HttpClient(handler) { Timeout = TimeSpan.FromMinutes(2) };
-        try
-        {
-            var response = await client.SendAsync(request, cancellationToken);
-            response.Content.LoadIntoBufferAsync().GetAwaiter().GetResult();
-            return new OwnedHttpResponseMessage(response, client).Response;
-        }
-        catch
-        {
-            client.Dispose();
-            throw;
-        }
-    }
-
-    private sealed class OwnedHttpResponseMessage : IDisposable
-    {
-        public HttpResponseMessage Response { get; }
-        private readonly HttpClient _client;
-        public OwnedHttpResponseMessage(HttpResponseMessage response, HttpClient client)
-        {
-            Response = response;
-            _client = client;
-            Response.RequestMessage!.Options.Set(new HttpRequestOptionsKey<HttpClient>("ASTER.HttpClient"), client);
-        }
-        public void Dispose()
-        {
-            Response.Dispose();
-            _client.Dispose();
-        }
     }
 }
