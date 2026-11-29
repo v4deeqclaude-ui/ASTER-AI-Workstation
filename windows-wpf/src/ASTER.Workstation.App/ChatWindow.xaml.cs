@@ -280,7 +280,14 @@ public partial class ChatWindow : UserControl
             var conversationContext = AsterConversationContextService.Analyze(history, text);
             var priorUserMessage = conversationContext.PriorUserMessage;
             var priorUserMessageForIntent = conversationContext.IsNegativeReply ? null : priorUserMessage;
-            var memoryQuery = conversationContext.MemoryQuery;
+            var resumableTask = await AsterTaskExecutionService.GetLatestActiveAsync(_database, _workspaceKey);
+            var isExplicitResume = resumableTask is not null &&
+                AsterTaskExecutionService.IsExplicitResumeRequest(text);
+            if (isExplicitResume)
+                priorUserMessageForIntent = resumableTask!.Goal;
+            var memoryQuery = isExplicitResume
+                ? conversationContext.MemoryQuery + " " + resumableTask!.Goal
+                : conversationContext.MemoryQuery;
             history = AsterConversationContextService.SelectRecentHistory(history);
             float[]? queryEmbedding = null;
             try
@@ -358,12 +365,25 @@ public partial class ChatWindow : UserControl
             {
                 try
                 {
-                    activeTaskId = await AsterTaskExecutionService.StartAsync(_database, _workspaceKey, taskAnalysis.ResolvedGoal);
-                    TaskProgressText.Text = $"Задача #{activeTaskId}: формируется план…";
+                    var canResume = resumableTask is not null &&
+                        (isExplicitResume ||
+                         (conversationContext.IsFollowUp &&
+                          AsterTaskExecutionService.IsSameTaskGoal(resumableTask.Goal, taskAnalysis.Goal)));
+                    if (canResume)
+                    {
+                        activeTaskId = resumableTask!.Id;
+                        await AsterTaskExecutionService.ResumeTaskAsync(_database, activeTaskId.Value);
+                        TaskProgressText.Text = $"Задача #{activeTaskId}: восстановлена из контрольной точки…";
+                    }
+                    else
+                    {
+                        activeTaskId = await AsterTaskExecutionService.StartAsync(_database, _workspaceKey, taskAnalysis.ResolvedGoal);
+                        TaskProgressText.Text = $"Задача #{activeTaskId}: формируется план…";
+                    }
                 }
                 catch (Exception taskError)
                 {
-                    WorkspaceActivityLog.Write("TASK_ENGINE", "Не удалось создать запись задачи; обычный чат продолжен: " + taskError.Message);
+                    WorkspaceActivityLog.Write("TASK_ENGINE", "Не удалось восстановить или создать запись задачи; обычный чат продолжен: " + taskError.Message);
                 }
             }
 
