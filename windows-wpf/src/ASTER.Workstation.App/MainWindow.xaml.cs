@@ -65,7 +65,6 @@ public partial class MainWindow : Window
         Dispatcher.BeginInvoke(() =>
         {
             if (!IsLoaded || Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished) return;
-        {
             OllamaStatusButton.Content = snapshot.State switch
             {
                 OllamaConnectionState.Available => "●  Ollama: работает",
