@@ -79,7 +79,7 @@ public static class AsterTaskExecutionService
 
         await using var connection = database.CreateConnection();
         await connection.OpenAsync(cancellationToken);
-        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        using var transaction = connection.BeginTransaction();
         await using (var delete = connection.CreateCommand())
         {
             delete.Transaction = transaction;
@@ -116,7 +116,7 @@ public static class AsterTaskExecutionService
             update.Parameters.AddWithValue("$now", DateTime.UtcNow.ToString("O"));
             await update.ExecuteNonQueryAsync(cancellationToken);
         }
-        await transaction.CommitAsync(cancellationToken);
+        transaction.Commit();
     }
 
     public static async Task RecordActionAsync(
@@ -178,7 +178,8 @@ public static class AsterTaskExecutionService
             UPDATE AsterTaskRuns
             SET Status = CASE
                 WHEN Status IN ('Blocked', 'AwaitingApproval') THEN Status
-                WHEN $verify = 1 THEN 'AwaitingVerification'
+                WHEN $verify = 1 OR EXISTS (SELECT 1 FROM AsterTaskActions a WHERE a.TaskId = AsterTaskRuns.Id)
+                    THEN 'AwaitingVerification'
                 ELSE 'PlanReady'
             END,
             UpdatedUtc = $now
@@ -253,7 +254,7 @@ public static class AsterTaskExecutionService
 
     private static string Limit(string? value, int maxLength)
     {
-        var safe = (value ?? "").Replace("\\r", " ").Replace("\\n", " ").Trim();
+        var safe = (value ?? "").Replace("\r", " ").Replace("\n", " ").Trim();
         return safe.Length > maxLength ? safe[..maxLength] : safe;
     }
 }
