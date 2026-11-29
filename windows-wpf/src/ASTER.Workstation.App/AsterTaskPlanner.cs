@@ -35,8 +35,8 @@ public static class AsterTaskPlanner
         if (message.Length == 0) return "ЗАПРОС: пользователь пока не предоставил текстовую задачу.";
 
         var words = Regex.Matches(planningMessage, @"[\p{L}\p{N}]{3,}").Count;
-        var hasAction = ActionWords.Any(x => message.Contains(x, StringComparison.OrdinalIgnoreCase));
-        var hasSequence = MultiStepWords.Any(x => message.Contains(x, StringComparison.OrdinalIgnoreCase));
+        var hasAction = ActionWords.Any(x => planningMessage.Contains(x, StringComparison.OrdinalIgnoreCase));
+        var hasSequence = MultiStepWords.Any(x => planningMessage.Contains(x, StringComparison.OrdinalIgnoreCase));
         var hasSeveralRequests = Regex.IsMatch(planningMessage, @"(?:\n\s*[-*•]\s|\n\s*\d+[.)]\s)|(?:;\s*и\s)|(?:,\s*а\s)");
 
         var complexity = (hasSequence || hasSeveralRequests || (hasAction && words >= 18))
