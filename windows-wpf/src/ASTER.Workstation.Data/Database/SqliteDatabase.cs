@@ -48,7 +48,10 @@ public sealed class SqliteDatabase
                     LastUsedUtc TEXT NULL,
                     UseCount INTEGER NOT NULL DEFAULT 0,
                     EmbeddingJson TEXT NULL,
-                    EmbeddingModel TEXT NULL
+                    EmbeddingModel TEXT NULL,
+                    SourceExcerpt TEXT NULL,
+                    Status TEXT NOT NULL DEFAULT 'active',
+                    SupersedesId INTEGER NULL
                 );
                 CREATE INDEX IF NOT EXISTS IX_AsterMemories_Category ON AsterMemories(Category);
                 CREATE TABLE IF NOT EXISTS AiMessages (
@@ -90,6 +93,29 @@ public sealed class SqliteDatabase
             await using var reader = await inspectMemories.ExecuteReaderAsync(cancellationToken);
             while (await reader.ReadAsync(cancellationToken))
                 memoryColumns.Add(reader.GetString(1));
+        }
+
+        var curatedColumns = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        await using (var inspectCurated = connection.CreateCommand())
+        {
+            inspectCurated.CommandText = "PRAGMA table_info(AsterMemories);";
+            await using var reader = await inspectCurated.ExecuteReaderAsync(cancellationToken);
+            while (await reader.ReadAsync(cancellationToken))
+                curatedColumns.Add(reader.GetString(1));
+        }
+
+        var curatedMigrations = new List<string>();
+        if (!curatedColumns.Contains("SourceExcerpt"))
+            curatedMigrations.Add("ALTER TABLE AsterMemories ADD COLUMN SourceExcerpt TEXT NULL;");
+        if (!curatedColumns.Contains("Status"))
+            curatedMigrations.Add("ALTER TABLE AsterMemories ADD COLUMN Status TEXT NOT NULL DEFAULT 'active';");
+        if (!curatedColumns.Contains("SupersedesId"))
+            curatedMigrations.Add("ALTER TABLE AsterMemories ADD COLUMN SupersedesId INTEGER NULL;");
+        if (curatedMigrations.Count > 0)
+        {
+            await using var migrateCurated = connection.CreateCommand();
+            migrateCurated.CommandText = string.Join("\n", curatedMigrations);
+            await migrateCurated.ExecuteNonQueryAsync(cancellationToken);
         }
 
         if (!memoryColumns.Contains("EmbeddingJson") || !memoryColumns.Contains("EmbeddingModel"))
