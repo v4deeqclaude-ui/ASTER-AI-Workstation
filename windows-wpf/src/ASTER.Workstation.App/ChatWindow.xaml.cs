@@ -335,11 +335,8 @@ public partial class ChatWindow : UserControl
 
             var memories = await AsterMemoryService.SearchAsync(
                 _database, memoryQuery, 6, _workspaceKey, queryEmbedding, settings.OllamaEmbeddingModel);
-            var adaptiveRules = (await AsterMemoryService.GetAllAsync(_database))
-                .Where(item => string.Equals(item.Category, "Адаптивные правила", StringComparison.OrdinalIgnoreCase) &&
-                    string.Equals(item.Status, "active", StringComparison.OrdinalIgnoreCase))
-                .OrderByDescending(item => item.UpdatedUtc)
-                .Take(5);
+            var adaptiveRules = await AsterMemoryService.GetByCategoryAsync(
+                _database, "Адаптивные правила", limit: 5);
             memories = memories
                 .Where(item => !string.Equals(item.Category, "Адаптивные правила", StringComparison.OrdinalIgnoreCase))
                 .Concat(adaptiveRules)
