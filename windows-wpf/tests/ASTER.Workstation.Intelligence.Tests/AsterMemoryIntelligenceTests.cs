@@ -54,6 +54,7 @@ public sealed class AsterMemoryIntelligenceTests
         Assert.Equal(1L, selected.Id);
         Assert.True(selected.RelevanceScore >= 1.8);
         Assert.Contains("совпадение по словам", selected.MatchReason);
+        Assert.Contains("воспоминание из текущего раздела", selected.MatchReason);
     }
 
     [Fact]
@@ -113,7 +114,7 @@ public sealed class AsterMemoryIntelligenceTests
     {
         Assert.Equal(0, AsterMemoryService.CosineSimilarity(new[] { 1f }, new[] { 1f, 0f }));
         Assert.Equal(0, AsterMemoryService.CosineSimilarity(new[] { 0f, 0f }, new[] { 1f, 0f }));
-        Assert.Equal(1, AsterMemoryService.CosineSimilarity(new[] { 1f, 0f }, new[] { 1f, 0f }), 5);
+        Assert.Equal(1.0, AsterMemoryService.CosineSimilarity(new[] { 1f, 0f }, new[] { 1f, 0f }), 5);
     }
 
     [Theory]
