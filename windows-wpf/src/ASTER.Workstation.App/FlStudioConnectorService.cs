@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Reflection;
 using System.Text;
+using System.Text.Json;
 using Microsoft.Win32;
 
 namespace ASTER.Workstation.App;
@@ -18,6 +19,12 @@ public sealed record FlStudioStatus(
     bool BridgeScriptInstalled,
     string Message);
 
+public sealed record FlStudioCommandResult(
+    string CommandId,
+    bool ResponseReceived,
+    bool Succeeded,
+    string Message);
+
 /// <summary>
 /// First-stage FL Studio integration: discover the installed application,
 /// launch it safely, and deploy the ASTER MIDI-controller script.
@@ -27,6 +34,7 @@ public sealed class FlStudioConnectorService
 {
     private const string ScriptFolderName = "ASTER AI";
     private const string ScriptFileName = "device_aster_ai.py";
+    private static readonly SemaphoreSlim BridgeCommandGate = new(1, 1);
     private static readonly string[] RegistryKeys =
     [
         @"SOFTWARE\Image-Line\FL Studio",
@@ -141,6 +149,100 @@ public sealed class FlStudioConnectorService
         File.WriteAllText(temporaryPath, payload, new UTF8Encoding(false));
         File.Move(temporaryPath, commandPath, overwrite: true);
         return commandPath;
+    }
+
+    public async Task<FlStudioCommandResult> SendBridgeCommandAsync(
+        string action,
+        object? parameters = null,
+        TimeSpan? timeout = null,
+        CancellationToken cancellationToken = default)
+    {
+        await BridgeCommandGate.WaitAsync(cancellationToken);
+        try
+        {
+            var scriptPath = GetBridgeScriptPath();
+            if (!File.Exists(scriptPath))
+                throw new InvalidOperationException("Скрипт ASTER Bridge не установлен. Сначала установи его в музыкальной мастерской.");
+
+            var directory = Path.GetDirectoryName(scriptPath)
+                ?? throw new InvalidOperationException("Не удалось определить папку ASTER Bridge.");
+            Directory.CreateDirectory(directory);
+
+            var commandId = Guid.NewGuid().ToString("N");
+            var commandPath = Path.Combine(directory, "aster_command.json");
+            var temporaryPath = commandPath + "." + commandId + ".tmp";
+            var resultPath = Path.Combine(directory, "aster_result.json");
+            var payload = JsonSerializer.Serialize(new { id = commandId, action, parameters });
+            await File.WriteAllTextAsync(temporaryPath, payload, new UTF8Encoding(false), cancellationToken);
+            File.Move(temporaryPath, commandPath, overwrite: true);
+
+            var deadline = DateTime.UtcNow + (timeout ?? TimeSpan.FromSeconds(8));
+            while (DateTime.UtcNow < deadline)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (File.Exists(resultPath))
+                {
+                    try
+                    {
+                        var json = await File.ReadAllTextAsync(resultPath, cancellationToken);
+                        if (TryParseBridgeResult(json, commandId, out var result))
+                            return result;
+                    }
+                    catch (IOException)
+                    {
+                        // FL Studio may be replacing the result file atomically.
+                    }
+                    catch (JsonException)
+                    {
+                        // Ignore a partial or stale result and continue waiting for this command ID.
+                    }
+                }
+                await Task.Delay(100, cancellationToken);
+            }
+
+            return new FlStudioCommandResult(
+                commandId, false, false,
+                "FL Studio не вернула подтверждение за отведённое время. Проверь, что программа запущена и скрипт ASTER выбран в MIDI Settings.");
+        }
+        finally
+        {
+            BridgeCommandGate.Release();
+        }
+    }
+
+    public static bool TryParseBridgeResult(
+        string json,
+        string expectedCommandId,
+        out FlStudioCommandResult result)
+    {
+        result = new FlStudioCommandResult(expectedCommandId, false, false, "");
+        try
+        {
+            using var document = JsonDocument.Parse(json);
+            var root = document.RootElement;
+            if (!root.TryGetProperty("id", out var idElement) ||
+                idElement.ValueKind != JsonValueKind.String ||
+                !string.Equals(idElement.GetString(), expectedCommandId, StringComparison.Ordinal))
+                return false;
+
+            var succeeded = root.TryGetProperty("ok", out var okElement) &&
+                okElement.ValueKind is JsonValueKind.True or JsonValueKind.False &&
+                okElement.GetBoolean();
+            var message = root.TryGetProperty("message", out var messageElement) &&
+                messageElement.ValueKind == JsonValueKind.String
+                    ? messageElement.GetString() ?? ""
+                    : "FL Studio вернула ответ без описания результата.";
+            result = new FlStudioCommandResult(expectedCommandId, true, succeeded, message);
+            return true;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+        catch (InvalidOperationException)
+        {
+            return false;
+        }
     }
 
     public Process? Launch(FlStudioInstallation installation)
