@@ -295,9 +295,9 @@ public partial class ChatWindow : UserControl
         }
         catch (Exception ex)
         {
-            StatusText.Text = "Не удалось получить ответ от Ollama.";
+            StatusText.Text = "Не удалось получить ответ от выбранной модели.";
             AddMessage("system", "Ошибка: " + ex.Message);
-            WorkspaceActivityLog.Write("ERROR", "Ошибка локального AI-запроса: " + ex.Message);
+            WorkspaceActivityLog.Write("ERROR", "Ошибка гибридного AI-запроса: " + ex.Message);
         }
         finally
         {
