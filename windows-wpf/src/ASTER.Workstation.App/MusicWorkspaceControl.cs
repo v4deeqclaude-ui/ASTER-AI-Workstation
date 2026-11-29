@@ -89,6 +89,34 @@ public sealed class MusicWorkspaceControl : UserControl
         _installButton = MakeButton("Установить скрипт", "#21445C", "#EAF7FC");
         _installButton.Margin = new Thickness(6, 0, 0, 0); _installButton.Click += InstallScript_Click;
         buttons.Children.Add(_installButton);
+
+        var playButton = MakeButton("▶ Пуск", "#087D67", "#FFFFFF");
+        playButton.Margin = new Thickness(6, 0, 0, 0);
+        playButton.Click += (_, _) => SendBridgeCommand("play");
+        buttons.Children.Add(playButton);
+
+        var stopButton = MakeButton("■ Стоп", "#8A3B4B", "#FFFFFF");
+        stopButton.Margin = new Thickness(6, 0, 0, 0);
+        stopButton.Click += (_, _) => SendBridgeCommand("stop");
+        buttons.Children.Add(stopButton);
+
+        var pluginButton = MakeButton("+ Инструмент", "#21445C", "#EAF7FC");
+        pluginButton.Margin = new Thickness(6, 0, 0, 0);
+        pluginButton.Click += (_, _) => SendBridgeCommand("open_plugin_picker");
+        buttons.Children.Add(pluginButton);
+
+        var rhythmButton = MakeButton("Ритм 4/4", "#21445C", "#EAF7FC");
+        rhythmButton.Margin = new Thickness(6, 0, 0, 0);
+        rhythmButton.Click += (_, _) =>
+        {
+            var approved = MessageBox.Show(Window.GetWindow(this),
+                "ASTER добавит удары на шагах 1, 5, 9 и 13 в выбранный канал Channel Rack. Продолжить?",
+                "ASTER Music — создание ритма", MessageBoxButton.YesNo, MessageBoxImage.Question);
+            if (approved == MessageBoxResult.Yes)
+                SendBridgeCommand("add_steps", new { steps = new[] { 0, 4, 8, 12 } });
+        };
+        buttons.Children.Add(rhythmButton);
+
         Grid.SetColumn(buttons, 1); cardGrid.Children.Add(buttons);
         root.Children.Add(connectionCard);
 
@@ -118,6 +146,23 @@ public sealed class MusicWorkspaceControl : UserControl
         Grid.SetRow(chat, 1); chatGrid.Children.Add(chat);
         root.Children.Add(chatCard);
         return root;
+    }
+
+    private void SendBridgeCommand(string action, object? parameters = null)
+    {
+        try
+        {
+            _connector.SendBridgeCommand(action, parameters);
+            _details.Text = "Команда отправлена в FL Studio. Скрипт ASTER обрабатывает её; проверь окно FL Studio.";
+            WorkspaceActivityLog.Write("FL_STUDIO", "Отправлена команда ASTER Bridge: " + action);
+        }
+        catch (Exception ex)
+        {
+            _details.Text = ex.Message;
+            MessageBox.Show(Window.GetWindow(this), ex.Message, "ASTER Music — команда не отправлена",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+            WorkspaceActivityLog.Write("ERROR", "FL Studio command failed: " + ex.Message);
+        }
     }
 
     private void RefreshStatus()
