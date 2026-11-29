@@ -72,6 +72,39 @@ public sealed class AsterTaskPlannerTests
     }
 
     [Fact]
+    public void MemoryCapture_StoresExplicitPreference()
+    {
+        var accepted = AsterMemoryService.TryBuildMemoryCandidate(
+            "Я предпочитаю работать с локальной моделью без облачных сервисов.",
+            out var category, out var fact, out var confidence);
+
+        Assert.True(accepted);
+        Assert.Equal("Предпочтения", category);
+        Assert.Contains("локальной моделью", fact);
+        Assert.Equal(0.82, confidence);
+    }
+
+    [Fact]
+    public void MemoryCapture_RejectsSensitiveAndQuestionMessages()
+    {
+        Assert.False(AsterMemoryService.TryBuildMemoryCandidate(
+            "Запомни мой пароль от аккаунта: example123", out _, out _, out _));
+        Assert.False(AsterMemoryService.TryBuildMemoryCandidate(
+            "Я предпочитаю локальную модель?", out _, out _, out _));
+    }
+
+    [Fact]
+    public void MemoryCapture_RecognizesCurrentProjectContext()
+    {
+        var accepted = AsterMemoryService.TryBuildMemoryCandidate(
+            "Сейчас работаю над проектом ASTER AI Workstation.",
+            out var category, out _, out _);
+
+        Assert.True(accepted);
+        Assert.Equal("Проекты", category);
+    }
+
+    [Fact]
     public void FollowUpWithoutPriorContext_RemainsDirect()
     {
         var guidance = AsterTaskPlanner.BuildGuidance("CHAT", "давай");
