@@ -373,7 +373,18 @@ public partial class ChatWindow : UserControl
                     MessageBoxButton.YesNo,
                     MessageBoxImage.Warning) == MessageBoxResult.Yes;
                 if (!launchApproved)
+                {
+                    if (activeTaskId is long declinedTaskId)
+                    {
+                        await AsterTaskExecutionService.RecordActionAsync(
+                            _database, declinedTaskId,
+                            new AsterTaskActionEvent("MCP", "NOT_EXECUTED",
+                                "Пользователь отклонил запуск MCP-серверов; инструменты не запускались."));
+                        var snapshot = await AsterTaskExecutionService.GetLatestAsync(_database, _workspaceKey);
+                        if (snapshot is not null) TaskProgressText.Text = AsterTaskExecutionService.FormatProgress(snapshot);
+                    }
                     throw new OperationCanceledException("Запуск MCP-серверов отменён пользователем.");
+                }
                 StatusText.Text = "ASTER подключает MCP-инструменты…";
                 answer = await McpRuntimeService.SendWithToolsAsync(
                     settings.OllamaEndpoint,
