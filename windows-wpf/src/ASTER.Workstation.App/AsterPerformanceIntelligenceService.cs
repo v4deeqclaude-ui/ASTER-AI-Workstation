@@ -43,7 +43,6 @@ public static class AsterPerformanceIntelligenceService
              normalized.StartsWith("благодарю ", StringComparison.OrdinalIgnoreCase) ||
              normalized.StartsWith("thank you ", StringComparison.OrdinalIgnoreCase));
     }
-    }
 
     public static bool ShouldUseSemanticMemory(
         string? message,
