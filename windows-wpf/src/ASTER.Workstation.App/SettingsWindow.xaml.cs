@@ -14,15 +14,9 @@ public partial class SettingsWindow : Window
         var settings = AiProviderSettings.Load();
         OllamaEndpointBox.Text = settings.OllamaEndpoint;
         OllamaModelBox.Text = settings.OllamaModel;
-        CloudModelBox.Text = settings.CloudModel;
-        CloudProxyBox.Text = settings.CloudProxy;
-        RoutingModeBox.SelectedIndex = settings.RoutingMode switch { "Local" => 1, "Cloud" => 2, _ => 0 };
-        CloudKeyStatusText.Text = string.IsNullOrWhiteSpace(WindowsCredentialStore.ReadApiKey())
-            ? "Облачный API-ключ пока не сохранён."
-            : "Облачный API-ключ уже сохранён в защищённом хранилище Windows.";
         LocalAiStatusText.Text = "Локальный ИИ ещё не проверен.";
         ConnectStatusText.Text = "Нажми «Проверить» или запусти встроенный коннектор.";
-        AddConsoleLine("Открыты настройки Ollama и ASTER Connect.");
+        AddConsoleLine("Открыты настройки локальной модели Qwen и ASTER Connect.");
         Loaded += SettingsWindow_Loaded;
     }
 
@@ -137,55 +131,6 @@ public partial class SettingsWindow : Window
         {
             StatusText.Text = "Не удалось сохранить настройки ИИ: " + ex.Message;
             AddConsoleLine("Ошибка сохранения: " + ex.Message);
-        }
-    }
-
-    private void SaveHybridSettings_Click(object sender, RoutedEventArgs e)
-    {
-        try
-        {
-            var model = CloudModelBox.Text.Trim();
-            if (string.IsNullOrWhiteSpace(model))
-            {
-                StatusText.Text = "Укажи название облачной модели, например gpt-4.1-mini.";
-                return;
-            }
-
-            var proxy = CloudProxyBox.Text.Trim();
-            if (!string.IsNullOrWhiteSpace(proxy) &&
-                (!Uri.TryCreate(proxy, UriKind.Absolute, out var proxyUri) ||
-                 (proxyUri.Scheme != Uri.UriSchemeHttp && proxyUri.Scheme != Uri.UriSchemeHttps)))
-            {
-                StatusText.Text = "Адрес прокси должен начинаться с http:// или https://. Если прокси не нужен, оставь поле пустым.";
-                return;
-            }
-
-            var settings = AiProviderSettings.Load();
-            settings.CloudModel = model;
-            settings.CloudProxy = proxy;
-            settings.RoutingMode = (RoutingModeBox.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "Auto";
-            settings.Save();
-
-            if (!string.IsNullOrWhiteSpace(CloudApiKeyBox.Password))
-            {
-                WindowsCredentialStore.SaveApiKey(CloudApiKeyBox.Password);
-                CloudApiKeyBox.Clear();
-            }
-
-            var hasKey = !string.IsNullOrWhiteSpace(WindowsCredentialStore.ReadApiKey());
-            CloudKeyStatusText.Text = hasKey
-                ? "Облачный API-ключ сохранён в защищённом хранилище Windows."
-                : "Ключ не сохранён. В автоматическом режиме ASTER продолжит использовать локальную модель.";
-            StatusText.Text = hasKey
-                ? "Гибридные настройки сохранены. Автоматический выбор модели включён."
-                : "Настройки сохранены. Для облачных ответов добавь API-ключ.";
-            AddConsoleLine($"Сохранены гибридные настройки: режим {settings.RoutingMode}, модель {settings.CloudModel}.");
-            WorkspaceActivityLog.Write("SETTINGS", "Сохранены настройки гибридного интеллекта ASTER.");
-        }
-        catch (Exception ex)
-        {
-            StatusText.Text = "Не удалось сохранить гибридные настройки: " + ex.Message;
-            AddConsoleLine("Ошибка сохранения гибридных настроек: " + ex.Message);
         }
     }
 
