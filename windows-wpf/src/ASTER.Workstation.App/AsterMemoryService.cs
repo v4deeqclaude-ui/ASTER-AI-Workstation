@@ -126,6 +126,47 @@ public static class AsterMemoryService
 
         var normalized = Regex.Replace(fact.Trim().ToLowerInvariant(), @"\s+", " ");
         var now = DateTime.UtcNow.ToString("O");
+
+        // Merge only very close semantic duplicates in the same category and embedding space.
+        // Explicit corrections deliberately bypass this path so their history remains intact.
+        if (!supersedesId.HasValue && embedding is { Length: > 0 } &&
+            !string.IsNullOrWhiteSpace(embeddingModel))
+        {
+            var current = await GetAllAsync(database);
+            var hasExactFact = current.Any(x =>
+                string.Equals(Regex.Replace(x.Fact.Trim().ToLowerInvariant(), @"\s+", " "), normalized,
+                    StringComparison.Ordinal));
+            if (!hasExactFact)
+            {
+                var duplicateId = FindSemanticDuplicateId(current, category, embedding, embeddingModel);
+                if (duplicateId.HasValue)
+                {
+                    await using var mergeConnection = database.CreateConnection();
+                    await mergeConnection.OpenAsync();
+                    await using var merge = mergeConnection.CreateCommand();
+                    merge.CommandText = """
+                        UPDATE AsterMemories
+                        SET Fact=$fact, NormalizedFact=$normalized, SourceWorkspace=$workspace,
+                            Confidence=MAX(Confidence, $confidence), UpdatedUtc=$now,
+                            EmbeddingJson=$embedding, EmbeddingModel=$embeddingModel,
+                            SourceExcerpt=$excerpt
+                        WHERE Id=$id AND Status='active';
+                        """;
+                    merge.Parameters.AddWithValue("$fact", fact.Trim());
+                    merge.Parameters.AddWithValue("$normalized", normalized);
+                    merge.Parameters.AddWithValue("$workspace", workspace);
+                    merge.Parameters.AddWithValue("$confidence", Math.Clamp(confidence, 0.65, 0.98));
+                    merge.Parameters.AddWithValue("$now", now);
+                    merge.Parameters.AddWithValue("$embedding", System.Text.Json.JsonSerializer.Serialize(embedding));
+                    merge.Parameters.AddWithValue("$embeddingModel", embeddingModel);
+                    merge.Parameters.AddWithValue("$excerpt", sourceExcerpt.Trim());
+                    merge.Parameters.AddWithValue("$id", duplicateId.Value);
+                    await merge.ExecuteNonQueryAsync();
+                    return;
+                }
+            }
+        }
+
         await using var connection = database.CreateConnection();
         await connection.OpenAsync();
         await using var transaction = await connection.BeginTransactionAsync();
@@ -260,6 +301,41 @@ public static class AsterMemoryService
             .Take(Math.Clamp(limit, 1, 12))
             .Select(x => x.Entry)
             .ToList();
+    }
+
+    public static long? FindSemanticDuplicateId(
+        IEnumerable<AsterMemoryEntry> memories,
+        string category,
+        IReadOnlyList<float> embedding,
+        string embeddingModel,
+        double threshold = 0.94)
+    {
+        if (embedding.Count == 0 || string.IsNullOrWhiteSpace(embeddingModel))
+            return null;
+
+        return memories
+            .Where(entry => string.Equals(entry.Status, "active", StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(entry.Category, category, StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(entry.EmbeddingModel, embeddingModel, StringComparison.OrdinalIgnoreCase) &&
+                !string.IsNullOrWhiteSpace(entry.EmbeddingJson))
+            .Select(entry =>
+            {
+                try
+                {
+                    var vector = System.Text.Json.JsonSerializer.Deserialize<float[]>(entry.EmbeddingJson!);
+                    return (entry.Id, Similarity: vector is { Length: > 0 }
+                        ? CosineSimilarity(embedding, vector)
+                        : 0.0);
+                }
+                catch (System.Text.Json.JsonException)
+                {
+                    return (entry.Id, Similarity: 0.0);
+                }
+            })
+            .Where(item => item.Similarity >= Math.Clamp(threshold, 0.0, 1.0))
+            .OrderByDescending(item => item.Similarity)
+            .Select(item => (long?)item.Id)
+            .FirstOrDefault();
     }
 
     public static double CosineSimilarity(IReadOnlyList<float> left, IReadOnlyList<float> right)
