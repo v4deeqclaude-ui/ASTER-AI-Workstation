@@ -56,7 +56,7 @@ public static class AsterAdaptiveLearningService
         if (instruction.Length is < 8 or > 500)
             return null;
 
-        if (Regex.IsMatch(instruction, @"^(это|так|всё|все|его|её|их|этого|такое)\s*[.!]*$", RegexOptions.IgnoreCase))
+        if (Regex.IsMatch(instruction, @"^(это|так|всё|все|его|её|их|этого|такое|делай так|не делай так|продолжай так|то же самое)\s*[.!]*$", RegexOptions.IgnoreCase))
             return null;
 
         var isPreference = marker.Contains("предпочита", StringComparison.OrdinalIgnoreCase) ||
@@ -111,8 +111,8 @@ public static class AsterAdaptiveLearningService
             workspace,
             candidate.Confidence,
             supersedesId: null,
-            embedding,
-            embeddingModel);
+            embedding: embedding,
+            embeddingModel: embeddingModel);
 
         return 1;
     }
