@@ -24,11 +24,7 @@ public static class AsterTaskPlanner
     public static string BuildGuidance(string workspaceKey, string userMessage, string? priorUserMessage = null)
     {
         var message = (userMessage ?? "").Trim();
-        var wordCount = Regex.Matches(message, @"[\p{L}\p{N}]{2,}").Count;
-        var isShortFollowUp = wordCount <= 4 &&
-            new[] { "да", "давай", "продолжай", "продолжим", "сделай", "делай", "так", "верно", "хорошо", "ок", "ещё", "дальше" }
-                .Any(marker => message.Equals(marker, StringComparison.OrdinalIgnoreCase) ||
-                    message.StartsWith(marker + " ", StringComparison.OrdinalIgnoreCase));
+        var isShortFollowUp = AsterIntentAnalyzer.IsShortFollowUp(message);
         var planningMessage = isShortFollowUp && !string.IsNullOrWhiteSpace(priorUserMessage)
             ? priorUserMessage.Trim()
             : message;
