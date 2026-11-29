@@ -319,7 +319,7 @@ _LAST_POLL = 0.0
 def _write_result(command_id, ok, message):
     try:
         temporary = _RESULT_FILE + ".tmp"
-        with open(temporary, "w") as result_file:
+        with open(temporary, "w", encoding="utf-8") as result_file:
             json.dump({"id": command_id, "ok": bool(ok), "message": str(message)}, result_file)
         os.replace(temporary, _RESULT_FILE)
     except:
@@ -337,7 +337,7 @@ def _process_command():
 
     command_id = ""
     try:
-        with open(_COMMAND_FILE, "r") as command_file:
+        with open(_COMMAND_FILE, "r", encoding="utf-8") as command_file:
             command = json.load(command_file)
         os.remove(_COMMAND_FILE)
         command_id = str(command.get("id", ""))
