@@ -208,12 +208,19 @@ public sealed class FlStudioConnectorService
         }
         finally
         {
-            if (pendingTemporaryPath is not null && File.Exists(pendingTemporaryPath))
+            try
             {
-                try { File.Delete(pendingTemporaryPath); }
-                catch (IOException) { }
+                if (pendingTemporaryPath is not null && File.Exists(pendingTemporaryPath))
+                    File.Delete(pendingTemporaryPath);
             }
-            BridgeCommandGate.Release();
+            catch (Exception cleanupError)
+            {
+                WorkspaceActivityLog.Write("FL_STUDIO", "Не удалось удалить временный файл команды: " + cleanupError.Message);
+            }
+            finally
+            {
+                BridgeCommandGate.Release();
+            }
         }
     }
 
