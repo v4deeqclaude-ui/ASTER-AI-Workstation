@@ -1,0 +1,61 @@
+using System.Text.RegularExpressions;
+
+namespace ASTER.Workstation.App;
+
+/// <summary>
+/// Conservative, evidence-oriented post-response checks. Findings are diagnostic only:
+/// they never rewrite an answer or claim that an LLM has verified its own reasoning.
+/// </summary>
+public static class AsterResponseQualityGuard
+{
+    private static readonly (string Name, string[] Positive, string[] Negative)[] Contradictions =
+    {
+        ("completion", new[] { "выполнено", "успешно завершено", "готово" },
+            new[] { "не выполнено", "не удалось выполнить", "не завершено" }),
+        ("availability", new[] { "доступно", "работает" },
+            new[] { "недоступно", "не работает" })
+    };
+
+    private static readonly string[] UnsupportedCertainty =
+    {
+        "гарантирую", "точно исправлено", "полностью проверено", "безошибочно"
+    };
+
+    public static IReadOnlyList<string> Analyze(string? answer)
+    {
+        var findings = new List<string>();
+        if (string.IsNullOrWhiteSpace(answer))
+        {
+            findings.Add("Пустой ответ: результат для пользователя отсутствует.");
+            return findings;
+        }
+
+        var normalized = Regex.Replace(answer.ToLowerInvariant(), @"\s+", " ");
+        foreach (var item in Contradictions)
+        {
+            var hasPositive = item.Positive.Any(x => normalized.Contains(x, StringComparison.Ordinal));
+            var hasNegative = item.Negative.Any(x => normalized.Contains(x, StringComparison.Ordinal));
+            if (hasPositive && hasNegative)
+                findings.Add($"Возможное противоречие в утверждениях о состоянии: {item.Name}.");
+        }
+
+        if (UnsupportedCertainty.Any(x => normalized.Contains(x, StringComparison.Ordinal)) &&
+            !normalized.Contains("провер", StringComparison.Ordinal) &&
+            !normalized.Contains("подтверж", StringComparison.Ordinal))
+            findings.Add("Категоричное утверждение не сопровождается словами о проверке или подтверждении.");
+
+        if (normalized.Contains("выполнено и проверено", StringComparison.Ordinal) &&
+            (normalized.Contains("не подтвержден", StringComparison.Ordinal) ||
+             normalized.Contains("не удалось", StringComparison.Ordinal)))
+            findings.Add("Заявление о проверенном успехе соседствует с сообщением об отсутствии подтверждения или ошибке.");
+
+        return findings;
+    }
+
+    public static string BuildSelfReviewGuidance() =>
+        "Перед отправкой ответа проверь: (а) соответствует ли он последней просьбе и контексту; " +
+        "(б) не противоречат ли друг другу выводы; (в) отделены ли факты от предположений; " +
+        "(г) подтверждены ли заявления о выполненных действиях реальными результатами инструментов; " +
+        "(д) не пропущены ли важные ограничения. Исправь найденные несоответствия до ответа. " +
+        "Не заявляй, что проводил внешнюю проверку, если её не было.";
+}
