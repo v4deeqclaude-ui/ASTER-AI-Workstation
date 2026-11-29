@@ -14,6 +14,7 @@ public sealed class AsterPerformanceIntelligenceTests
     [InlineData("CHAT", "Да", false)]
     [InlineData("CHAT", "Что мы решили по проекту?", true)]
     [InlineData("CHAT", "Как меня зовут?", true)]
+    [InlineData("CHAT", "Кто я?", true)]
     [InlineData("UNITY", "Проанализируй сцену Unity", true)]
     [InlineData("MUSIC", "Создай MIDI", true)]
     [InlineData("CHAT", "Создай MIDI", false)]
