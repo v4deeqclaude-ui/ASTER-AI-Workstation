@@ -83,6 +83,9 @@ public static class AsterIntelligenceService
         prompt.AppendLine();
         prompt.AppendLine(AsterTaskPlanner.BuildGuidance(workspaceKey, userMessage, priorUserMessage));
         prompt.AppendLine(AsterReasoningService.BuildGuidance(workspaceKey, userMessage, priorUserMessage));
+        var creativeGuidance = AsterCreativeIntelligenceService.BuildGuidance(workspaceKey, userMessage);
+        if (!string.IsNullOrWhiteSpace(creativeGuidance))
+            prompt.AppendLine(creativeGuidance);
         prompt.AppendLine();
         prompt.Append("ТЕКУЩИЙ РАЗДЕЛ: ").Append(workspaceTitle).Append(" (").Append(workspaceKey).AppendLine(").");
 
