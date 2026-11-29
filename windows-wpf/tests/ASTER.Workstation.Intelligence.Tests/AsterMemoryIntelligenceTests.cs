@@ -261,4 +261,24 @@ public sealed class AsterMemoryIntelligenceTests
             candidate!, existing, "CHAT"));
     }
 
+
+    [Theory]
+    [InlineData("Мне нравится эта песня из фильма, она очень красивая.")]
+    [InlineData("Мне не нравится этот вариант кнопки, он слишком тёмный.")]
+    public void AdaptiveLearning_DoesNotPromoteOneOffOpinionsToDurablePreferences(string message)
+    {
+        Assert.Null(AsterAdaptiveLearningService.TryBuildCandidate(message));
+    }
+
+    [Fact]
+    public void AdaptiveLearning_AcceptsGeneralizedCommunicationPreference()
+    {
+        var candidate = AsterAdaptiveLearningService.TryBuildCandidate(
+            "Мне нравится, когда ответы короткие и структурированные.");
+
+        Assert.NotNull(candidate);
+        Assert.Contains("нравится", candidate!.Rule, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("короткие", candidate.Rule, StringComparison.OrdinalIgnoreCase);
+    }
+
 }
