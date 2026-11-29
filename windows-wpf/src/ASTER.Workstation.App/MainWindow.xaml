@@ -33,6 +33,7 @@
                 </StackPanel>
                 <StackPanel DockPanel.Dock="Bottom">
                     <Border Height="1" Background="#2A313B" Margin="0,0,0,13" />
+                    <Button x:Name="OllamaStatusButton" Content="●  Ollama: проверка…" ToolTip="Нажми, чтобы открыть подробный статус Ollama" HorizontalContentAlignment="Left" Background="#102A3E" Foreground="#E8C76A" BorderBrush="#35536A" BorderThickness="1" Padding="8,7" Margin="0,0,0,7" Click="OllamaStatus_Click" />
                     <Button x:Name="NavSettings" Content="⚙   Настройки" HorizontalContentAlignment="Left" Background="Transparent" BorderThickness="0" Click="Settings_Click" />
                     <TextBlock Text="QWEN3:1.7B · LOCAL AI" FontSize="9" Foreground="{StaticResource MutedBrush}" Margin="8,18,0,0" />
                 </StackPanel>
