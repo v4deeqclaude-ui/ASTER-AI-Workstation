@@ -37,7 +37,7 @@ public static class OllamaAutoStarter
         if (!isLoopback) return false;
 
         port = uri.Port;
-        return port is > 0 and <= 65535;
+        return port is >= 1024 and <= 65535;
     }
 
     public static Task<OllamaAutoStartResult> TryStartAsync(string endpoint, CancellationToken cancellationToken = default)
@@ -76,6 +76,7 @@ public static class OllamaAutoStarter
                     OllamaAutoStartStatus.AlreadyRunning,
                     "Процесс Ollama уже запущен."));
 
+            LastAttempts[port] = now;
             var executable = FindVerifiedExecutable();
             if (executable is null)
                 return Task.FromResult(new OllamaAutoStartResult(
@@ -83,7 +84,6 @@ public static class OllamaAutoStarter
                     "Локальная Ollama не найдена или её исполняемый файл не удалось безопасно проверить. Установи Ollama либо укажи работающий сервер в настройках."));
 
             cancellationToken.ThrowIfCancellationRequested();
-            LastAttempts[port] = now;
             var startInfo = new ProcessStartInfo
             {
                 FileName = executable,
