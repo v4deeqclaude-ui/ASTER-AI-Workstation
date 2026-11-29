@@ -214,4 +214,51 @@ public sealed class AsterMemoryIntelligenceTests
         Assert.Null(AsterAdaptiveLearningService.TryBuildCandidate(message));
     }
 
+
+    [Fact]
+    public void AdaptiveLearning_FindsOppositePreferenceOnSameTopicForSuperseding()
+    {
+        var existing = new[]
+        {
+            new AsterMemoryEntry
+            {
+                Id = 42,
+                Category = "Адаптивные правила",
+                Fact = "Устойчивое предпочтение пользователя: длинные ответы.",
+                SourceExcerpt = "Мне не нравится, когда ответы слишком длинные.",
+                SourceWorkspace = "CHAT",
+                Status = "active"
+            }
+        };
+        var candidate = AsterAdaptiveLearningService.TryBuildCandidate(
+            "Мне нравится, когда ответы слишком длинные.");
+
+        Assert.NotNull(candidate);
+        Assert.Equal(42L, AsterAdaptiveLearningService.FindSupersededRuleId(
+            candidate!, existing, "CHAT"));
+    }
+
+    [Fact]
+    public void AdaptiveLearning_DoesNotSupersedeSamePolarityPreference()
+    {
+        var existing = new[]
+        {
+            new AsterMemoryEntry
+            {
+                Id = 43,
+                Category = "Адаптивные правила",
+                Fact = "Устойчивое предпочтение пользователя: пользователю не нравится длинные ответы.",
+                SourceExcerpt = "Мне не нравится, когда ответы слишком длинные.",
+                SourceWorkspace = "CHAT",
+                Status = "active"
+            }
+        };
+        var candidate = AsterAdaptiveLearningService.TryBuildCandidate(
+            "Мне не нравится, когда ответы слишком длинные.");
+
+        Assert.NotNull(candidate);
+        Assert.Null(AsterAdaptiveLearningService.FindSupersededRuleId(
+            candidate!, existing, "CHAT"));
+    }
+
 }
