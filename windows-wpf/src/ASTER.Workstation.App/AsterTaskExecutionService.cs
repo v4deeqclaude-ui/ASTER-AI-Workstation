@@ -5,7 +5,8 @@ using Microsoft.Data.Sqlite;
 
 namespace ASTER.Workstation.App;
 
-public sealed record AsterTaskActionEvent(string ToolName, string Status, string Summary, long Id = 0);
+public sealed record AsterTaskActionEvent(
+    string ToolName, string Status, string Summary, long Id = 0, int? StepPosition = null);
 
 public sealed record AsterTaskSnapshot(
     long Id,
@@ -433,7 +434,7 @@ public static class AsterTaskExecutionService
         await using (var actionCommand = connection.CreateCommand())
         {
             actionCommand.CommandText = """
-                SELECT Id, ToolName, Status, Summary
+                SELECT Id, ToolName, Status, Summary, StepPosition
                 FROM AsterTaskActions WHERE TaskId = $taskId
                 ORDER BY Id DESC LIMIT 8;
                 """;
@@ -444,7 +445,8 @@ public static class AsterTaskExecutionService
                     Limit(reader.GetString(1), 160),
                     Limit(reader.GetString(2), 40),
                     SanitizeStoredText(reader.GetString(3), 500),
-                    reader.GetInt64(0)));
+                    reader.GetInt64(0),
+                    reader.IsDBNull(4) ? null : reader.GetInt32(4)));
         }
         actions.Reverse();
         return new AsterTaskResumeSnapshot(task, steps, actions);
