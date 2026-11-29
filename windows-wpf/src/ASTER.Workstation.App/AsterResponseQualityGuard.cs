@@ -76,7 +76,7 @@ public static class AsterResponseQualityGuard
             return findings;
         }
 
-        var normalized = Regex.Replace(answer.ToLowerInvariant(), @"\s+", " ");
+        var normalized = Regex.Replace(answer.ToLowerInvariant().Replace('ё', 'е'), @"\s+", " ");
         foreach (var item in Contradictions)
         {
             var hasNegative = item.Negative.Any(x => normalized.Contains(x, StringComparison.Ordinal));
