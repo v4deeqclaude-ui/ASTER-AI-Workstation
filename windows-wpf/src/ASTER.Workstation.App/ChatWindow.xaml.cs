@@ -228,7 +228,7 @@ public partial class ChatWindow : UserControl
         await SaveMessageAsync("user", promptText);
         _attachments.Clear();
         UpdateAttachmentsLabel();
-        StatusText.Text = "ASTER выбирает подходящий интеллект…";
+        StatusText.Text = "ASTER обращается к Qwen…";
 
         try
         {
@@ -279,14 +279,11 @@ public partial class ChatWindow : UserControl
             }
             else
             {
-                var routed = await HybridAiRouter.SendAsync(
-                    settings,
-                    history,
-                    WindowsCredentialStore.ReadApiKey());
-                answer = routed.Answer;
-                providerDescription = $"{routed.Provider} · {routed.Model}";
-                if (routed.UsedFallback)
-                    WorkspaceActivityLog.Write("AI_ROUTER", $"Сработало резервное переключение. Ответ получен через {providerDescription}.");
+                answer = await OllamaChatClient.SendAsync(
+                    settings.OllamaEndpoint,
+                    settings.OllamaModel,
+                    history);
+                providerDescription = $"Локальная Qwen · {settings.OllamaModel}";
             }
             AddMessage("assistant", answer);
             await SaveMessageAsync("assistant", answer);
@@ -297,7 +294,7 @@ public partial class ChatWindow : UserControl
         {
             StatusText.Text = "Не удалось получить ответ от выбранной модели.";
             AddMessage("system", "Ошибка: " + ex.Message);
-            WorkspaceActivityLog.Write("ERROR", "Ошибка гибридного AI-запроса: " + ex.Message);
+            WorkspaceActivityLog.Write("ERROR", "Ошибка локального AI-запроса: " + ex.Message);
         }
         finally
         {
