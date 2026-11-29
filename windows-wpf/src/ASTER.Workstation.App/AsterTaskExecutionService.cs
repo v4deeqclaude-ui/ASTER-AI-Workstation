@@ -587,6 +587,22 @@ public static class AsterTaskExecutionService
         await using var connection = database.CreateConnection();
         await connection.OpenAsync(cancellationToken);
         using var transaction = connection.BeginTransaction();
+        int? stepPosition = null;
+        await using (var findAction = connection.CreateCommand())
+        {
+            findAction.Transaction = transaction;
+            findAction.CommandText = """
+                SELECT StepPosition FROM AsterTaskActions
+                WHERE Id = $actionId AND TaskId = $taskId
+                    AND Status IN ('RESPONSE_RECEIVED', 'UNVERIFIED');
+                """;
+            findAction.Parameters.AddWithValue("$taskId", taskId);
+            findAction.Parameters.AddWithValue("$actionId", actionId);
+            var positionValue = await findAction.ExecuteScalarAsync(cancellationToken);
+            if (positionValue is not null && positionValue is not DBNull)
+                stepPosition = Convert.ToInt32(positionValue);
+        }
+
         await using (var verify = connection.CreateCommand())
         {
             verify.Transaction = transaction;
@@ -604,19 +620,18 @@ public static class AsterTaskExecutionService
                 throw new InvalidOperationException("Действие не найдено или его нельзя подтвердить в текущем статусе.");
         }
 
-        await using (var step = connection.CreateCommand())
+        if (stepPosition is not null)
         {
+            await using var step = connection.CreateCommand();
             step.Transaction = transaction;
             step.CommandText = """
                 UPDATE AsterTaskSteps
                 SET Status = 'Completed', Result = $summary, UpdatedUtc = $now
-                WHERE Id = (
-                    SELECT Id FROM AsterTaskSteps
-                    WHERE TaskId = $taskId AND Status = 'AwaitingVerification'
-                    ORDER BY Position LIMIT 1
-                );
+                WHERE TaskId = $taskId AND Position = $stepPosition
+                    AND Status = 'AwaitingVerification';
                 """;
             step.Parameters.AddWithValue("$taskId", taskId);
+            step.Parameters.AddWithValue("$stepPosition", stepPosition.Value);
             step.Parameters.AddWithValue("$summary", SanitizeStoredText(verificationSummary, 500));
             step.Parameters.AddWithValue("$now", DateTime.UtcNow.ToString("O"));
             await step.ExecuteNonQueryAsync(cancellationToken);
