@@ -58,7 +58,7 @@
                                 <TextBox Text="{Binding Content}" IsReadOnly="True"
                                          TextWrapping="Wrap" AcceptsReturn="True"
                                          IsReadOnlyCaretVisible="True" Focusable="True"
-                                         FontSize="14" LineHeight="21" Padding="0"
+                                         FontSize="14" Padding="0"
                                          Background="Transparent" Foreground="#EAF7FC"
                                          BorderThickness="0" VerticalScrollBarVisibility="Disabled"
                                          HorizontalScrollBarVisibility="Disabled"/>
