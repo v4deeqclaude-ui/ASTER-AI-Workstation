@@ -226,6 +226,8 @@ public partial class ChatWindow : UserControl
         WorkspaceActivityLog.Write("CHAT", $"Отправлено сообщение в раздел «{_sectionTitle}» (символов: {promptText.Length}, вложений: {_attachments.Count}).");
         AddMessage("user", string.IsNullOrWhiteSpace(text) ? "Материалы: " + string.Join(", ", _attachments.Select(Path.GetFileName)) : text);
         await SaveMessageAsync("user", promptText);
+        try { await AsterMemoryService.CaptureFromUserMessageAsync(_database, _workspaceKey, text); }
+        catch (Exception memoryError) { WorkspaceActivityLog.Write("MEMORY", "Не удалось сохранить воспоминание: " + memoryError.Message); }
         _attachments.Clear();
         UpdateAttachmentsLabel();
         StatusText.Text = "ASTER обращается к Qwen…";
@@ -233,6 +235,14 @@ public partial class ChatWindow : UserControl
         try
         {
             var history = await ReadRecentMessagesAsync(24);
+            var memories = await AsterMemoryService.SearchAsync(_database, text, 6);
+            if (memories.Count > 0)
+            {
+                var memoryContext = "РЕЛЕВАНТНЫЕ ВОСПОМИНАНИЯ ASTER (локальные записи; используй только если они относятся к вопросу):\\n" +
+                    string.Join("\\n", memories.Select(x => "• " + x.Fact));
+                history.Insert(0, ("system", memoryContext));
+                await AsterMemoryService.MarkUsedAsync(_database, memories.Select(x => x.Id));
+            }
             if (!string.IsNullOrWhiteSpace(_systemPrompt))
                 history.Insert(0, ("system", _systemPrompt));
 
