@@ -90,36 +90,41 @@ public sealed class MusicWorkspaceControl : UserControl
         _installButton.Margin = new Thickness(6, 0, 0, 0); _installButton.Click += InstallScript_Click;
         buttons.Children.Add(_installButton);
 
+        var statusButton = MakeButton("Состояние", "#21445C", "#EAF7FC");
+        statusButton.Margin = new Thickness(6, 0, 0, 0);
+        statusButton.Click += async (_, _) => await SendBridgeCommandAsync("read_status");
+        buttons.Children.Add(statusButton);
+
         var playButton = MakeButton("▶ Пуск", "#087D67", "#FFFFFF");
         playButton.Margin = new Thickness(6, 0, 0, 0);
-        playButton.Click += (_, _) => SendBridgeCommand("play");
+        playButton.Click += async (_, _) => await SendBridgeCommandAsync("play");
         buttons.Children.Add(playButton);
 
         var stopButton = MakeButton("■ Стоп", "#8A3B4B", "#FFFFFF");
         stopButton.Margin = new Thickness(6, 0, 0, 0);
-        stopButton.Click += (_, _) => SendBridgeCommand("stop");
+        stopButton.Click += async (_, _) => await SendBridgeCommandAsync("stop");
         buttons.Children.Add(stopButton);
 
         var pluginButton = MakeButton("+ Инструмент", "#21445C", "#EAF7FC");
         pluginButton.Margin = new Thickness(6, 0, 0, 0);
-        pluginButton.Click += (_, _) => SendBridgeCommand("open_plugin_picker");
+        pluginButton.Click += async (_, _) => await SendBridgeCommandAsync("open_plugin_picker");
         buttons.Children.Add(pluginButton);
 
         var rhythmButton = MakeButton("Ритм 4/4", "#21445C", "#EAF7FC");
         rhythmButton.Margin = new Thickness(6, 0, 0, 0);
-        rhythmButton.Click += (_, _) =>
+        rhythmButton.Click += async (_, _) =>
         {
             var approved = MessageBox.Show(Window.GetWindow(this),
                 "ASTER добавит удары на шагах 1, 5, 9 и 13 в выбранный канал Channel Rack. Продолжить?",
                 "ASTER Music — создание ритма", MessageBoxButton.YesNo, MessageBoxImage.Question);
             if (approved == MessageBoxResult.Yes)
-                SendBridgeCommand("add_steps", new { steps = new[] { 0, 4, 8, 12 } });
+                await SendBridgeCommandAsync("add_steps", new { steps = new[] { 0, 4, 8, 12 } });
         };
         buttons.Children.Add(rhythmButton);
 
         var motifButton = MakeButton("MIDI-мотив", "#21445C", "#EAF7FC");
         motifButton.Margin = new Thickness(6, 0, 0, 0);
-        motifButton.Click += (_, _) =>
+        motifButton.Click += async (_, _) =>
         {
             var approved = MessageBox.Show(Window.GetWindow(this),
                 "ASTER создаст короткий MIDI-мотив из 8 нот в текущем паттерне выбранного инструментального канала. Существующие шаги не будут очищаться. Продолжить?",
@@ -137,7 +142,7 @@ public sealed class MusicWorkspaceControl : UserControl
                     new { step = 12, pitch = 38, velocity = 100 },
                     new { step = 14, pitch = 31, velocity = 88 }
                 };
-                SendBridgeCommand("add_notes", new { notes });
+                await SendBridgeCommandAsync("add_notes", new { notes });
             }
         };
         buttons.Children.Add(motifButton);
@@ -173,13 +178,19 @@ public sealed class MusicWorkspaceControl : UserControl
         return root;
     }
 
-    private void SendBridgeCommand(string action, object? parameters = null)
+    private async Task SendBridgeCommandAsync(string action, object? parameters = null)
     {
         try
         {
-            _connector.SendBridgeCommand(action, parameters);
-            _details.Text = "Команда отправлена в FL Studio. Скрипт ASTER обрабатывает её; проверь окно FL Studio.";
-            WorkspaceActivityLog.Write("FL_STUDIO", "Отправлена команда ASTER Bridge: " + action);
+            _details.Text = "Ожидаем ответ FL Studio…";
+            var result = await _connector.SendBridgeCommandAsync(action, parameters);
+            _details.Text = !result.ResponseReceived
+                ? "Ответ FL Studio не получен: " + result.Message
+                : !result.Succeeded
+                    ? "FL Studio сообщила об ошибке: " + result.Message
+                    : "Подтверждение FL Studio: " + result.Message;
+            WorkspaceActivityLog.Write("FL_STUDIO",
+                $"Команда {action}: response={result.ResponseReceived}, success={result.Succeeded}.");
         }
         catch (Exception ex)
         {
