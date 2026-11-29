@@ -357,7 +357,7 @@ public partial class ChatWindow : UserControl
             {
                 try
                 {
-                    activeTaskId = await AsterTaskExecutionService.StartAsync(_database, _workspaceKey, taskAnalysis.Goal);
+                    activeTaskId = await AsterTaskExecutionService.StartAsync(_database, _workspaceKey, taskAnalysis.ResolvedGoal);
                     TaskProgressText.Text = $"Задача #{activeTaskId}: формируется план…";
                 }
                 catch (Exception taskError)
@@ -373,7 +373,7 @@ public partial class ChatWindow : UserControl
             {
                 if (activeTaskId is null)
                 {
-                    try { activeTaskId = await AsterTaskExecutionService.StartAsync(_database, _workspaceKey, taskAnalysis.Goal); }
+                    try { activeTaskId = await AsterTaskExecutionService.StartAsync(_database, _workspaceKey, taskAnalysis.ResolvedGoal); }
                     catch (Exception taskError) { WorkspaceActivityLog.Write("TASK_ENGINE", "Не удалось создать запись прямой команды FL Studio: " + taskError.Message); }
                 }
                 AddMessage("assistant", directResponse);
@@ -382,7 +382,7 @@ public partial class ChatWindow : UserControl
                 {
                     await AsterTaskExecutionService.SavePlanAsync(
                         _database, musicTaskId,
-                        AsterTaskExecutionService.ExtractPlanSteps(directResponse, taskAnalysis.Goal));
+                        AsterTaskExecutionService.ExtractPlanSteps(directResponse, taskAnalysis.ResolvedGoal));
                     var musicActionStatus =
                         directResponse.StartsWith("Не удалось", StringComparison.OrdinalIgnoreCase) ||
                         directResponse.StartsWith("FL Studio вернула ошибку", StringComparison.OrdinalIgnoreCase)
@@ -440,7 +440,7 @@ public partial class ChatWindow : UserControl
                     throw new OperationCanceledException("Запуск MCP-серверов отменён пользователем.");
                 }
                 if (activeTaskId is null)
-                    activeTaskId = await AsterTaskExecutionService.StartAsync(_database, _workspaceKey, taskAnalysis.Goal);
+                    activeTaskId = await AsterTaskExecutionService.StartAsync(_database, _workspaceKey, taskAnalysis.ResolvedGoal);
                 StatusText.Text = "ASTER подключает MCP-инструменты…";
                 answer = await McpRuntimeService.SendWithToolsAsync(
                     settings.OllamaEndpoint,
@@ -457,7 +457,7 @@ public partial class ChatWindow : UserControl
                     onActionEvent: async actionEvent =>
                     {
                         if (activeTaskId is null)
-                            activeTaskId = await AsterTaskExecutionService.StartAsync(_database, _workspaceKey, taskAnalysis.Goal);
+                            activeTaskId = await AsterTaskExecutionService.StartAsync(_database, _workspaceKey, taskAnalysis.ResolvedGoal);
                         if (activeTaskId is not long taskId) return;
                         await AsterTaskExecutionService.RecordActionAsync(_database, taskId, actionEvent);
                         var snapshot = await AsterTaskExecutionService.GetLatestAsync(_database, _workspaceKey);
@@ -501,7 +501,7 @@ public partial class ChatWindow : UserControl
             {
                 await AsterTaskExecutionService.SavePlanAsync(
                     _database, completedTaskId,
-                    AsterTaskExecutionService.ExtractPlanSteps(answer, taskAnalysis.Goal));
+                    AsterTaskExecutionService.ExtractPlanSteps(answer, taskAnalysis.ResolvedGoal));
                 await AsterTaskExecutionService.FinalizeResponseAsync(
                     _database, completedTaskId, taskAnalysis.RequiresVerification);
                 var snapshot = await AsterTaskExecutionService.GetLatestAsync(_database, _workspaceKey);
