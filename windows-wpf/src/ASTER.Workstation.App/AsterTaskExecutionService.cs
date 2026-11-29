@@ -21,7 +21,7 @@ public sealed record AsterTaskSnapshot(
 public static class AsterTaskExecutionService
 {
     private static readonly Regex PlanLine = new(
-        @"^\\s*(?:\\d+[.)]|[-*•])\\s+(.+?)\\s*$",
+        @"^\s*(?:\\d+[.)]|[-*•])\s+(.+?)\s*$",
         RegexOptions.Compiled | RegexOptions.Multiline);
 
     public static async Task<long> StartAsync(
@@ -50,7 +50,7 @@ public static class AsterTaskExecutionService
     public static IReadOnlyList<string> ExtractPlanSteps(string answer, string goal)
     {
         var steps = PlanLine.Matches(answer ?? "")
-            .Select(match => Regex.Replace(match.Groups[1].Value.Trim(), @"\\s+", " "))
+            .Select(match => Regex.Replace(match.Groups[1].Value.Trim(), @"\s+", " "))
             .Where(value => value.Length is >= 8 and <= 240)
             .Where(value => !value.StartsWith("готово:", StringComparison.OrdinalIgnoreCase) &&
                 !value.StartsWith("проверено:", StringComparison.OrdinalIgnoreCase) &&
@@ -127,7 +127,7 @@ public static class AsterTaskExecutionService
     {
         await using var connection = database.CreateConnection();
         await connection.OpenAsync(cancellationToken);
-        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        using var transaction = connection.BeginTransaction();
         var now = DateTime.UtcNow.ToString("O");
         await using (var insert = connection.CreateCommand())
         {
@@ -162,7 +162,7 @@ public static class AsterTaskExecutionService
             update.Parameters.AddWithValue("$now", now);
             await update.ExecuteNonQueryAsync(cancellationToken);
         }
-        await transaction.CommitAsync(cancellationToken);
+        transaction.Commit();
     }
 
     public static async Task FinalizeResponseAsync(
