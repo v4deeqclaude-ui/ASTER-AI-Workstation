@@ -26,7 +26,7 @@
                          Background="#102235" Foreground="{StaticResource TextBrush}" BorderBrush="#24516A"/>
                 <TextBlock Text="НАЗВАНИЕ МОДЕЛИ" FontSize="9" Foreground="{StaticResource AccentBrush}" FontWeight="SemiBold"/>
                 <DockPanel Margin="0,5,0,0">
-                    <Button x:Name="CheckOllamaButton" Content="Проверить Ollama" Click="CheckOllama_Click" DockPanel.Dock="Right" Margin="8,0,0,0" Padding="12,6"/>
+                    <Button x:Name="CheckOllamaButton" Content="Проверить сейчас" Click="CheckOllama_Click" DockPanel.Dock="Right" Margin="8,0,0,0" Padding="12,6"/>
                     <TextBox x:Name="OllamaModelBox" Text="qwen3:1.7b" Height="34" Padding="8"
                              Background="#102235" Foreground="{StaticResource TextBrush}" BorderBrush="#24516A"/>
                 </DockPanel>
