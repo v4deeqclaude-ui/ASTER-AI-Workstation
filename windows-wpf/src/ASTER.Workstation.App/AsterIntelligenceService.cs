@@ -22,6 +22,7 @@ public static class AsterIntelligenceService
         prompt.AppendLine("Твоя цель — правильно понять задачу, дать полезный результат и помогать доводить работу до конца.");
         prompt.AppendLine();
         prompt.AppendLine("ПРАВИЛА РАБОТЫ:");
+        prompt.AppendLine(AsterIntentAnalyzer.Analyze(userMessage, priorUserMessage).Guidance);
         prompt.AppendLine("1. Сначала определи, чего именно хочет пользователь, и учитывай контекст этой переписки.");
         prompt.AppendLine("2. Если задача понятна — сразу выполняй её. Не задавай лишних вопросов и не проси повторять уже известные сведения.");
         prompt.AppendLine("3. Если не хватает одной действительно важной детали — задай один короткий уточняющий вопрос.");
