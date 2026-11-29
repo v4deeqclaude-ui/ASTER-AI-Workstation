@@ -4,6 +4,7 @@ name: Build ASTER WPF, FL Studio, Unity, and Blender Workbenches
 on:
   push:
     branches:
+      - 'feature/aster-*'
       - feature/wpf-foundation-0.1
       - feature/aster-ai-chat-0.2
       - feature/aster-chatgpt-plan-auth
