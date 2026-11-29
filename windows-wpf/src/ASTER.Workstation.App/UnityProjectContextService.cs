@@ -1,3 +1,4 @@
+using System.IO;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -167,7 +168,7 @@ public static class UnityProjectContextService
         using var reader = new StreamReader(path, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
         var buffer = new char[Math.Max(1, maxCharacters)];
         var read = reader.ReadBlock(buffer, 0, buffer.Length);
-        var value = new string(buffer, 0, read);
+        var value = new string(buffer.AsSpan(0, read));
         if (reader.Peek() >= 0) value += "\n[Содержимое сокращено]";
         return value;
     }
