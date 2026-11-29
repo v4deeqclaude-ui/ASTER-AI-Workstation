@@ -91,9 +91,11 @@ public static class AsterIntentAnalyzer
     public static bool IsCompactReply(string? message)
     {
         var value = (message ?? "").Trim();
-        return value.Length is > 0 and <= 200 &&
-            !value.Contains('?') && !value.Contains('？') &&
-            Regex.Matches(value, @"[\p{L}\p{N}]{2,}").Count <= 10;
+        if (value.Length is 0 or > 200 || value.Contains('?') || value.Contains('？'))
+            return false;
+
+        var wordCount = Regex.Matches(value, @"[\p{L}\p{N}]{2,}").Count;
+        return wordCount is >= 1 and <= 10;
     }
 
     public static bool IsContextualFollowUp(string? message, string? priorUserMessage) =>
