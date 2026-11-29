@@ -131,7 +131,7 @@ public sealed class OllamaConnectionMonitor : IDisposable
                 return;
             }
 
-            using var tagsResponse = await Http.GetAsync(new Uri(baseUri, "api/tags"), cancellationToken);
+            using var tagsResponse = await _http.GetAsync(new Uri(baseUri, "api/tags"), cancellationToken);
             if (!tagsResponse.IsSuccessStatusCode)
             {
                 Publish(new OllamaConnectionSnapshot(OllamaConnectionState.ApiError,
