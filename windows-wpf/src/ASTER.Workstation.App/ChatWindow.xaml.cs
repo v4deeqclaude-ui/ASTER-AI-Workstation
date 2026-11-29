@@ -164,6 +164,24 @@ public partial class ChatWindow : UserControl
         UpdateAttachmentsLabel();
     }
 
+    private void CopyMessage_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: ChatMessageView message }) return;
+        try
+        {
+            Clipboard.SetText(message.Content ?? string.Empty);
+            StatusText.Text = "Сообщение скопировано.";
+            WorkspaceActivityLog.Write("CHAT", $"Скопировано сообщение из раздела «{_sectionTitle}».");
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = "Не удалось скопировать сообщение.";
+            WorkspaceActivityLog.Write("ERROR", "Chat copy failed: " + ex.Message);
+            MessageBox.Show(Window.GetWindow(this), "Не удалось скопировать текст.\\n\\n" + ex.Message,
+                "ASTER", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
     private void QuickAction_Click(object sender, RoutedEventArgs e)
     {
         if (sender is Button { Tag: string prompt } && !string.IsNullOrWhiteSpace(prompt))
