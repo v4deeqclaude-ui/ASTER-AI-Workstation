@@ -37,7 +37,7 @@ public sealed class AsterAutonomousTaskEngineTests
             Assert.Equal("Pending", details.Steps[1].Status);
             var action = Assert.Single(details.Actions);
             Assert.True(action.Id > 0);
-            Assert.Equal(1, action.StepPosition);
+            Assert.Equal(1, action.StepPosition.GetValueOrDefault());
 
             var resumeContext = await AsterTaskExecutionService.BuildResumeContextAsync(database, "UNITY");
             Assert.Contains("SampleScene", resumeContext);
