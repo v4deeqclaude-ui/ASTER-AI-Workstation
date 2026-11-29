@@ -12,7 +12,7 @@ public static class OllamaChatClient
     {
         var baseUri = NormalizeEndpoint(endpoint);
         using var response = await Http.GetAsync(new Uri(baseUri, "api/tags"), cancellationToken);
-        var body = await response.Content.ReadAsStringAsync(effectiveToken);
+        var body = await response.Content.ReadAsStringAsync(cancellationToken);
         if (!response.IsSuccessStatusCode)
             throw new InvalidOperationException($"Ollama ({(int)response.StatusCode}): {body}");
 
@@ -53,7 +53,7 @@ public static class OllamaChatClient
         };
         using var modelSlot = await AsterResourceIntelligenceService.AcquireModelSlotAsync(effectiveToken);
         using var response = await Http.SendAsync(request, effectiveToken);
-        var body = await response.Content.ReadAsStringAsync(cancellationToken);
+        var body = await response.Content.ReadAsStringAsync(effectiveToken);
         if (!response.IsSuccessStatusCode)
         {
             string detail;
