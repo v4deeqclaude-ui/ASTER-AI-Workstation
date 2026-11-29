@@ -716,7 +716,7 @@ public static class AsterTaskExecutionService
             await using var reader = await check.ExecuteReaderAsync(cancellationToken);
             if (!await reader.ReadAsync(cancellationToken)) return false;
             var status = reader.IsDBNull(0) ? "" : reader.GetString(0);
-            if (status is "Blocked" or "AwaitingApproval" or "Cancelled" ||
+            if (status is "Blocked" or "Failed" or "AwaitingApproval" or "Cancelled" ||
                 reader.GetInt32(1) > 0 || reader.GetInt32(2) > 0)
                 return false;
         }
