@@ -33,6 +33,8 @@ internal static class McpRuntimeService
             }
         }
 
+        tools = SelectRelevantTools(history, tools);
+
         var messages = new JsonArray();
         foreach (var item in history)
             messages.Add(new JsonObject { ["role"] = item.Role, ["content"] = item.Content });
@@ -153,7 +155,7 @@ internal static class McpRuntimeService
                 ["name"] = toolName,
                 ["arguments"] = arguments.DeepClone()
             }, cancellationToken);
-            return httpResult.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
+            return FormatToolResult(httpResult);
         }
         await using var session = await McpSession.StartAsync(server, cancellationToken);
         var result = await session.RequestAsync("tools/call", new JsonObject
@@ -161,6 +163,100 @@ internal static class McpRuntimeService
             ["name"] = toolName,
             ["arguments"] = arguments.DeepClone()
         }, cancellationToken);
+        return FormatToolResult(result);
+    }
+
+    private static List<(McpServerEntry Server, JsonObject Tool)> SelectRelevantTools(
+        IReadOnlyList<(string Role, string Content)> history,
+        List<(McpServerEntry Server, JsonObject Tool)> availableTools)
+    {
+        var request = history.LastOrDefault(x => string.Equals(x.Role, "user", StringComparison.OrdinalIgnoreCase)).Content ?? "";
+        var terms = System.Text.RegularExpressions.Regex.Matches(request.ToLowerInvariant(), @"[\p{L}\p{N}]{3,}")
+            .Select(x => x.Value)
+            .Where(x => !ToolStopWords.Contains(x))
+            .Distinct()
+            .ToArray();
+        if (terms.Length == 0 || availableTools.Count == 0) return new();
+
+        var expanded = new HashSet<string>(terms, StringComparer.OrdinalIgnoreCase);
+        foreach (var term in terms)
+        {
+            foreach (var pair in ToolAliases)
+            {
+                if (term.Contains(pair.Key, StringComparison.OrdinalIgnoreCase) ||
+                    pair.Key.Contains(term, StringComparison.OrdinalIgnoreCase))
+                    foreach (var alias in pair.Value) expanded.Add(alias);
+            }
+        }
+
+        return availableTools
+            .Select(item =>
+            {
+                var searchable = string.Join(" ",
+                    item.Tool["name"]?.GetValue<string>() ?? "",
+                    item.Tool["description"]?.GetValue<string>() ?? "",
+                    item.Tool["inputSchema"]?.ToJsonString() ?? "").ToLowerInvariant();
+                var exact = terms.Count(term => searchable.Contains(term, StringComparison.OrdinalIgnoreCase));
+                var related = expanded.Count(term =>
+                    !terms.Contains(term, StringComparer.OrdinalIgnoreCase) &&
+                    searchable.Contains(term, StringComparison.OrdinalIgnoreCase));
+                return new { Item = item, Score = exact * 2.0 + related };
+            })
+            .Where(x => x.Score >= 1.0)
+            .OrderByDescending(x => x.Score)
+            .Take(8)
+            .Select(x => x.Item)
+            .ToList();
+    }
+
+    private static readonly HashSet<string> ToolStopWords = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "это", "как", "что", "для", "или", "при", "над", "под", "про", "мне",
+        "меня", "можно", "нужно", "надо", "сделай", "сделать", "пожалуйста",
+        "покажи", "скажи", "помоги", "хочу", "могу", "этот", "эта", "эти"
+    };
+
+    private static readonly Dictionary<string, string[]> ToolAliases = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["останов"] = new[] { "stop", "halt", "transport" },
+        ["запуст"] = new[] { "play", "start", "transport", "run" },
+        ["воспроизвед"] = new[] { "playback", "transport", "play" },
+        ["темп"] = new[] { "tempo", "bpm" },
+        ["громк"] = new[] { "volume", "gain", "level" },
+        ["громкост"] = new[] { "volume", "gain", "level" },
+        ["плагин"] = new[] { "plugin", "instrument", "vst" },
+        ["инструмент"] = new[] { "instrument", "plugin", "vst" },
+        ["миди"] = new[] { "midi", "note", "pattern", "sequence" },
+        ["созда"] = new[] { "create", "add", "new", "insert" },
+        ["добав"] = new[] { "add", "create", "insert" },
+        ["удал"] = new[] { "delete", "remove" },
+        ["список"] = new[] { "list", "get", "enumerate" },
+        ["проект"] = new[] { "project", "workspace", "file" },
+        ["файл"] = new[] { "file", "read", "write" },
+        ["сцен"] = new[] { "scene", "unity", "gameobject" },
+        ["объект"] = new[] { "object", "gameobject", "entity" }
+    };
+
+    private static string FormatToolResult(JsonObject result)
+    {
+        if (result["isError"]?.GetValue<bool>() == true)
+            return "Инструмент сообщил об ошибке: " + result.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
+
+        var content = result["content"] as JsonArray;
+        if (content is { Count: > 0 })
+        {
+            var textParts = content.OfType<JsonObject>()
+                .Where(x => string.Equals(x["type"]?.GetValue<string>(), "text", StringComparison.OrdinalIgnoreCase))
+                .Select(x => x["text"]?.GetValue<string>())
+                .Where(x => !string.IsNullOrWhiteSpace(x))
+                .ToArray();
+            if (textParts.Length > 0)
+                return string.Join(Environment.NewLine, textParts) +
+                    (result["structuredContent"] is JsonNode structured
+                        ? Environment.NewLine + "Структурированные данные: " + structured.ToJsonString()
+                        : "");
+        }
+
         return result.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
     }
 
