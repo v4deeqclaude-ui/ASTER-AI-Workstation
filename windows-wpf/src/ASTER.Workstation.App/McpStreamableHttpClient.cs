@@ -119,7 +119,7 @@ internal sealed class McpStreamableHttpClient : IAsyncDisposable
         using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
         using var reader = new StreamReader(stream, Encoding.UTF8);
         var data = new StringBuilder();
-        while (!reader.EndOfStream)
+        while (true)
         {
             var line = await reader.ReadLineAsync(cancellationToken);
             if (line is null) break;
