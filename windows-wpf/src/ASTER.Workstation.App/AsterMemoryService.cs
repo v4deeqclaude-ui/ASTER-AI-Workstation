@@ -14,6 +14,8 @@ public sealed class AsterMemoryEntry
     public DateTime UpdatedUtc { get; set; }
     public int UseCount { get; set; }
     public DateTime? LastUsedUtc { get; set; }
+    public string? EmbeddingJson { get; set; }
+    public string? EmbeddingModel { get; set; }
     public string DisplayText => $"[{Category}] {Fact}";
 }
 
@@ -77,7 +79,7 @@ public static class AsterMemoryService
         return true;
     }
 
-    public static async Task CaptureFromUserMessageAsync(SqliteDatabase database, string workspace, string message)
+    public static async Task CaptureFromUserMessageAsync(SqliteDatabase database, string workspace, string message, float[]? embedding = null, string? embeddingModel = null)
     {
         if (!TryBuildMemoryCandidate(message, out var category, out var fact, out var confidence)) return;
 
@@ -85,12 +87,14 @@ public static class AsterMemoryService
         await connection.OpenAsync();
         await using var command = connection.CreateCommand();
         command.CommandText = """
-            INSERT INTO AsterMemories (Category, Fact, NormalizedFact, SourceWorkspace, Confidence, CreatedUtc, UpdatedUtc)
-            VALUES ($category, $fact, $normalized, $workspace, $confidence, $now, $now)
+            INSERT INTO AsterMemories (Category, Fact, NormalizedFact, SourceWorkspace, Confidence, CreatedUtc, UpdatedUtc, EmbeddingJson, EmbeddingModel)
+            VALUES ($category, $fact, $normalized, $workspace, $confidence, $now, $now, $embedding, $embeddingModel)
             ON CONFLICT(NormalizedFact) DO UPDATE SET
                 UpdatedUtc = excluded.UpdatedUtc,
                 Confidence = MAX(AsterMemories.Confidence, excluded.Confidence),
-                SourceWorkspace = excluded.SourceWorkspace;
+                SourceWorkspace = excluded.SourceWorkspace,
+                EmbeddingJson = COALESCE(excluded.EmbeddingJson, AsterMemories.EmbeddingJson),
+                EmbeddingModel = COALESCE(excluded.EmbeddingModel, AsterMemories.EmbeddingModel);
             """;
         command.Parameters.AddWithValue("$category", category);
         command.Parameters.AddWithValue("$fact", fact);
@@ -98,6 +102,8 @@ public static class AsterMemoryService
         command.Parameters.AddWithValue("$workspace", workspace);
         command.Parameters.AddWithValue("$confidence", confidence);
         command.Parameters.AddWithValue("$now", DateTime.UtcNow.ToString("O"));
+        command.Parameters.AddWithValue("$embedding", embedding is { Length: > 0 } ? System.Text.Json.JsonSerializer.Serialize(embedding) : DBNull.Value);
+        command.Parameters.AddWithValue("$embeddingModel", embedding is { Length: > 0 } ? (object)(embeddingModel ?? "") : DBNull.Value);
         await command.ExecuteNonQueryAsync();
     }
 
@@ -107,7 +113,7 @@ public static class AsterMemoryService
         await using var connection = database.CreateConnection();
         await connection.OpenAsync();
         await using var command = connection.CreateCommand();
-        command.CommandText = "SELECT Id, Category, Fact, SourceWorkspace, Confidence, CreatedUtc, UpdatedUtc, UseCount, LastUsedUtc FROM AsterMemories ORDER BY UpdatedUtc DESC;";
+        command.CommandText = "SELECT Id, Category, Fact, SourceWorkspace, Confidence, CreatedUtc, UpdatedUtc, UseCount, LastUsedUtc, EmbeddingJson, EmbeddingModel FROM AsterMemories ORDER BY UpdatedUtc DESC;";
         await using var reader = await command.ExecuteReaderAsync();
         while (await reader.ReadAsync()) items.Add(ReadEntry(reader));
         return items;
@@ -125,7 +131,9 @@ public static class AsterMemoryService
         string query,
         int limit = 6,
         string? workspace = null,
-        DateTime? nowUtc = null)
+        DateTime? nowUtc = null,
+        float[]? queryEmbedding = null,
+        string? embeddingModel = null)
     {
         var queryTerms = Regex.Matches((query ?? "").ToLowerInvariant(), @"[\p{L}\p{N}]{3,}")
             .Select(x => NormalizeSearchTerm(x.Value))
@@ -147,6 +155,19 @@ public static class AsterMemoryService
                     !queryTerms.Contains(term, StringComparer.Ordinal) &&
                     (ContainsSearchTerm(fact, term) || ContainsSearchTerm(category, term)));
                 var categoryMatches = queryTerms.Count(term => ContainsSearchTerm(category, term));
+                var semanticSimilarity = 0.0;
+                if (queryEmbedding is { Length: > 0 } &&
+                    string.Equals(entry.EmbeddingModel, embeddingModel, StringComparison.OrdinalIgnoreCase) &&
+                    !string.IsNullOrWhiteSpace(entry.EmbeddingJson))
+                {
+                    try
+                    {
+                        var storedVector = System.Text.Json.JsonSerializer.Deserialize<float[]>(entry.EmbeddingJson);
+                        if (storedVector is { Length: > 0 })
+                            semanticSimilarity = CosineSimilarity(queryEmbedding, storedVector);
+                    }
+                    catch (System.Text.Json.JsonException) { }
+                }
                 var ageDays = Math.Max(0, (now - entry.UpdatedUtc.ToUniversalTime()).TotalDays);
                 var recencyBonus = 0.35 * Math.Exp(-ageDays / 180.0);
                 var lastUsedBonus = entry.LastUsedUtc.HasValue
@@ -157,15 +178,29 @@ public static class AsterMemoryService
                     string.Equals(entry.SourceWorkspace, workspace, StringComparison.OrdinalIgnoreCase) ? 0.25 : 0;
                 var score = exactMatches * 3.0 + relatedMatches * 1.15 +
                     categoryMatches * 0.8 + entry.Confidence * 0.35 +
-                    recencyBonus + lastUsedBonus + usageBonus + workspaceBonus;
-                return new { Entry = entry, Score = score, ExactMatches = exactMatches, RelatedMatches = relatedMatches };
+                    recencyBonus + lastUsedBonus + usageBonus + workspaceBonus + Math.Max(0, semanticSimilarity) * 5.0;
+                return new { Entry = entry, Score = score, ExactMatches = exactMatches, RelatedMatches = relatedMatches, SemanticSimilarity = semanticSimilarity };
             })
-            .Where(x => x.ExactMatches > 0 || x.RelatedMatches > 0)
+            .Where(x => x.ExactMatches > 0 || x.RelatedMatches > 0 || x.SemanticSimilarity >= 0.25)
             .OrderByDescending(x => x.Score)
             .ThenByDescending(x => x.Entry.UpdatedUtc)
             .Take(Math.Clamp(limit, 1, 12))
             .Select(x => x.Entry)
             .ToList();
+    }
+
+    public static double CosineSimilarity(IReadOnlyList<float> left, IReadOnlyList<float> right)
+    {
+        if (left.Count == 0 || left.Count != right.Count) return 0;
+        double dot = 0, leftNorm = 0, rightNorm = 0;
+        for (var i = 0; i < left.Count; i++)
+        {
+            dot += left[i] * right[i];
+            leftNorm += left[i] * left[i];
+            rightNorm += right[i] * right[i];
+        }
+        if (leftNorm <= 0 || rightNorm <= 0) return 0;
+        return Math.Clamp(dot / (Math.Sqrt(leftNorm) * Math.Sqrt(rightNorm)), -1.0, 1.0);
     }
 
     private static bool ContainsSearchTerm(string text, string term)
@@ -281,6 +316,8 @@ public static class AsterMemoryService
         CreatedUtc = DateTime.Parse(reader.GetString(5)),
         UpdatedUtc = DateTime.Parse(reader.GetString(6)),
         UseCount = reader.GetInt32(7),
-        LastUsedUtc = reader.IsDBNull(8) ? null : DateTime.Parse(reader.GetString(8))
+        LastUsedUtc = reader.IsDBNull(8) ? null : DateTime.Parse(reader.GetString(8)),
+        EmbeddingJson = reader.IsDBNull(9) ? null : reader.GetString(9),
+        EmbeddingModel = reader.IsDBNull(10) ? null : reader.GetString(10)
     };
 }
