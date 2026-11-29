@@ -591,7 +591,7 @@ public partial class ChatWindow : UserControl
             }
 
             if (normalized.Contains("громкость") &&
-                Regex.Match(normalized, @"(?<percent>\\d{1,3})\\s*(?:%|процент(?:ов|а)?)") is { Success: true } volumeMatch)
+                Regex.Match(normalized, @"(?<percent>\d{1,3})\s*(?:%|процент(?:ов|а)?)") is { Success: true } volumeMatch)
             {
                 var percent = int.Parse(volumeMatch.Groups["percent"].Value);
                 if (percent < 0 || percent > 100)
@@ -607,7 +607,7 @@ public partial class ChatWindow : UserControl
             }
 
             if (normalized.Contains("панорам") &&
-                Regex.Match(normalized, @"(?<percent>-?\\d{1,3})\\s*%") is { Success: true } panMatch)
+                Regex.Match(normalized, @"(?<percent>-?\d{1,3})\s*%") is { Success: true } panMatch)
             {
                 var percent = int.Parse(panMatch.Groups["percent"].Value);
                 if (normalized.Contains("влево")) percent = -Math.Abs(percent);
