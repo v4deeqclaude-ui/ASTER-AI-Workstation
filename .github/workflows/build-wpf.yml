@@ -53,6 +53,7 @@ on:
       - feature/aster-blender-integration-1.0
       - feature/aster-skills-runtime-1.0
       - feature/aster-context-intelligence-2.0
+      - feature/aster-memory-intelligence-2.0
   workflow_dispatch:
 
 permissions:
