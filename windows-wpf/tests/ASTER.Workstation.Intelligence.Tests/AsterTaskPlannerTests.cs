@@ -433,4 +433,92 @@ public sealed class AsterTaskPlannerTests
         Assert.Null(AsterMemoryService.FindSemanticDuplicateId(
             memories, "Предпочтения", new float[] { 0, 1 }, "nomic-embed-text"));
     }
+
+
+    [Fact]
+    public void AdaptiveLearning_CapturesExplicitDurableCorrection()
+    {
+        const string message = "Впредь не присылай мне короткие промежуточные отчёты, присылай один итоговый отчёт.";
+        var candidate = AsterAdaptiveLearningService.TryBuildCandidate(message);
+
+        Assert.NotNull(candidate);
+        Assert.Contains("не присылай", candidate!.Rule, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(message, candidate.Evidence);
+    }
+
+    [Fact]
+    public void AdaptiveLearning_CapturesRepeatedBehaviorRequestWithoutAdjacentSentences()
+    {
+        const string message = "Я работаю над проектом. Не присылай мне каждый раз маленькие отчёты, присылай один итоговый.";
+        var candidate = AsterAdaptiveLearningService.TryBuildCandidate(message);
+
+        Assert.NotNull(candidate);
+        Assert.Contains("Не присылай мне каждый раз", candidate!.Rule, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("Я работаю над проектом", candidate.Rule, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void AdaptiveLearning_CapturesExplicitPreference()
+    {
+        var candidate = AsterAdaptiveLearningService.TryBuildCandidate(
+            "Я предпочитаю получать технические инструкции по шагам.");
+
+        Assert.NotNull(candidate);
+        Assert.Contains("Устойчивое предпочтение", candidate!.Rule);
+        Assert.Contains("инструкции по шагам", candidate.Rule);
+    }
+
+    [Fact]
+    public void AdaptiveLearning_IgnoresOneOffRequests()
+    {
+        Assert.Null(AsterAdaptiveLearningService.TryBuildCandidate("Сделай этот отчёт короче, пожалуйста."));
+        Assert.Null(AsterAdaptiveLearningService.TryBuildCandidate("Добавь инструмент в текущий проект."));
+    }
+
+    [Fact]
+    public void AdaptiveLearning_RejectsQuestionsAndSensitiveInformation()
+    {
+        Assert.Null(AsterAdaptiveLearningService.TryBuildCandidate("Я предпочитаю локальную модель?"));
+        Assert.Null(AsterAdaptiveLearningService.TryBuildCandidate("Запомни мой пароль: example-secret-password"));
+        Assert.Null(AsterAdaptiveLearningService.TryBuildCandidate("Впредь учитывай мой медицинский диагноз при ответах."));
+    }
+
+    [Fact]
+    public void AdaptiveLearning_RejectsVagueRulesAndShortMessages()
+    {
+        Assert.Null(AsterAdaptiveLearningService.TryBuildCandidate("Впредь делай так."));
+        Assert.Null(AsterAdaptiveLearningService.TryBuildCandidate("Всегда так."));
+        Assert.Null(AsterAdaptiveLearningService.TryBuildCandidate("Запомни"));
+    }
+
+    [Fact]
+    public void AdaptiveLearning_PromptSeparatesRulesFromReferenceMemories()
+    {
+        var now = DateTime.UtcNow;
+        var prompt = AsterIntelligenceService.BuildSystemPrompt(
+            "CHAT",
+            "ИИ-чат",
+            null,
+            new[]
+            {
+                new AsterMemoryEntry
+                {
+                    Id = 1, Category = "Адаптивные правила",
+                    Fact = "Постоянное правило пользователя: не присылать промежуточные отчёты.",
+                    Status = "active", UpdatedUtc = now
+                },
+                new AsterMemoryEntry
+                {
+                    Id = 2, Category = "Проекты",
+                    Fact = "Пользователь работает над ASTER.",
+                    Status = "active", UpdatedUtc = now
+                }
+            },
+            "Продолжай работу.");
+
+        Assert.Contains("АДАПТИВНЫЕ ПРАВИЛА ПОЛЬЗОВАТЕЛЯ", prompt);
+        Assert.Contains("не присылать промежуточные отчёты", prompt);
+        Assert.Contains("РЕЛЕВАНТНЫЕ ЛОКАЛЬНЫЕ ВОСПОМИНАНИЯ", prompt);
+        Assert.Contains("текущем сообщении", prompt);
+    }
 }

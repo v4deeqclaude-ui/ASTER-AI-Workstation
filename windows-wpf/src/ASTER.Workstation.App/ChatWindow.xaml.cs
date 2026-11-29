@@ -293,6 +293,18 @@ public partial class ChatWindow : UserControl
 
             var memories = await AsterMemoryService.SearchAsync(
                 _database, memoryQuery, 6, _workspaceKey, queryEmbedding, settings.OllamaEmbeddingModel);
+            var adaptiveRules = (await AsterMemoryService.GetAllAsync(_database))
+                .Where(item => string.Equals(item.Category, "Адаптивные правила", StringComparison.OrdinalIgnoreCase) &&
+                    string.Equals(item.Status, "active", StringComparison.OrdinalIgnoreCase))
+                .OrderByDescending(item => item.UpdatedUtc)
+                .Take(5);
+            memories = memories
+                .Where(item => !string.Equals(item.Category, "Адаптивные правила", StringComparison.OrdinalIgnoreCase))
+                .Concat(adaptiveRules)
+                .DistinctBy(item => item.Id)
+                .Take(12)
+                .ToList();
+
             var intelligencePrompt = AsterIntelligenceService.BuildSystemPrompt(
                 _workspaceKey, _sectionTitle, _systemPrompt, memories, text, priorUserMessage);
             history.Insert(0, ("system", intelligencePrompt));
@@ -364,10 +376,24 @@ public partial class ChatWindow : UserControl
                         _workspaceKey, text, settings.OllamaEmbeddingModel);
                     if (curatedCount > 0)
                         WorkspaceActivityLog.Write("MEMORY", $"Умный отбор сохранил или обновил фактов: {curatedCount}.");
+
                 }
                 catch (Exception curatorError)
                 {
                     WorkspaceActivityLog.Write("MEMORY", "Умный отбор памяти пропущен; обычный чат продолжен: " + curatorError.Message);
+                }
+
+                try
+                {
+                    var learnedRules = await AsterAdaptiveLearningService.LearnFromMessageAsync(
+                        _database, settings.OllamaEndpoint, settings.OllamaEmbeddingModel,
+                        _workspaceKey, text);
+                    if (learnedRules > 0)
+                        WorkspaceActivityLog.Write("ADAPTIVE_LEARNING", $"Сохранено устойчивых правил пользователя: {learnedRules}.");
+                }
+                catch (Exception adaptiveError)
+                {
+                    WorkspaceActivityLog.Write("ADAPTIVE_LEARNING", "Адаптивное обучение пропущено; обычный чат продолжен: " + adaptiveError.Message);
                 }
             }
             StatusText.Text = $"Ответ получен: {providerDescription}. История раздела сохранена.";

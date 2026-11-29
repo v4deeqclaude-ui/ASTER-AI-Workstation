@@ -19,6 +19,7 @@ on:
       - feature/aster-qwen-only-1.1
       - feature/aster-memory-1.0
       - feature/aster-intelligence-1.0
+      - feature/aster-adaptive-intelligence-1.0
     paths:
       - 'windows-wpf/**'
       - 'services/ASTER.Connect/**'
