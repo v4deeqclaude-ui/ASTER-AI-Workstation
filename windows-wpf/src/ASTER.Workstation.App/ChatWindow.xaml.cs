@@ -24,6 +24,8 @@ public partial class ChatWindow : UserControl
     private readonly string _workspaceKey;
     private readonly string _sectionTitle;
     private readonly string _systemPrompt;
+    private readonly string? _mcpServerNameFilter;
+    private string _additionalWorkspaceContext = "";
     private bool _sending;
     private readonly List<string> _attachments = new();
 
@@ -32,13 +34,15 @@ public partial class ChatWindow : UserControl
         string workspaceKey = "CHAT",
         string sectionTitle = "ИИ-чат",
         string systemPrompt = "",
-        bool showCloseButton = true)
+        bool showCloseButton = true,
+        string? mcpServerNameFilter = null)
     {
         InitializeComponent();
         _database = database;
         _workspaceKey = workspaceKey;
         _sectionTitle = sectionTitle;
         _systemPrompt = systemPrompt;
+        _mcpServerNameFilter = string.IsNullOrWhiteSpace(mcpServerNameFilter) ? null : mcpServerNameFilter.Trim();
         CloseWorkspaceButton.Visibility = showCloseButton && workspaceKey != "HOME" ? Visibility.Visible : Visibility.Collapsed;
         if (workspaceKey == "MUSIC")
         {
@@ -55,6 +59,13 @@ public partial class ChatWindow : UserControl
         }
         MessagesList.ItemsSource = _messages;
         Loaded += async (_, _) => await LoadMessagesAsync();
+    }
+
+    public void SetWorkspaceContext(string context)
+    {
+        _additionalWorkspaceContext = string.IsNullOrWhiteSpace(context)
+            ? ""
+            : context.Trim();
     }
 
     private async Task LoadMessagesAsync()
@@ -317,6 +328,8 @@ public partial class ChatWindow : UserControl
 
             var intelligencePrompt = AsterIntelligenceService.BuildSystemPrompt(
                 _workspaceKey, _sectionTitle, _systemPrompt, memories, text, priorUserMessage);
+            if (!string.IsNullOrWhiteSpace(_additionalWorkspaceContext))
+                intelligencePrompt += "\n\n" + _additionalWorkspaceContext;
             history.Insert(0, ("system", intelligencePrompt));
             if (memories.Count > 0)
                 await AsterMemoryService.MarkUsedAsync(_database, memories.Select(x => x.Id));
@@ -380,7 +393,7 @@ public partial class ChatWindow : UserControl
                 return;
             }
 
-            var configuredServers = ReadConfiguredMcpServers();
+            var configuredServers = ReadConfiguredMcpServers(_mcpServerNameFilter);
             string answer;
             string providerDescription;
             if (configuredServers.Any(x => x.Enabled))
@@ -726,7 +739,7 @@ public partial class ChatWindow : UserControl
         return "FL Studio подтвердила ответ скрипта ASTER: " + result.Message;
     }
 
-    private static List<McpServerEntry> ReadConfiguredMcpServers()
+    private static List<McpServerEntry> ReadConfiguredMcpServers(string? requiredNameToken = null)
     {
         var path = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -734,7 +747,12 @@ public partial class ChatWindow : UserControl
         if (!File.Exists(path)) return new();
         try
         {
-            return JsonSerializer.Deserialize<List<McpServerEntry>>(File.ReadAllText(path)) ?? new();
+            var servers = JsonSerializer.Deserialize<List<McpServerEntry>>(File.ReadAllText(path)) ?? new();
+            var filtered = McpServerSelection.FilterByName(servers, requiredNameToken);
+            if (!string.IsNullOrWhiteSpace(requiredNameToken))
+                WorkspaceActivityLog.Write("MCP",
+                    $"Workspace filter '{requiredNameToken}' selected {filtered.Count} of {servers.Count} configured servers.");
+            return filtered.ToList();
         }
         catch (Exception ex)
         {
