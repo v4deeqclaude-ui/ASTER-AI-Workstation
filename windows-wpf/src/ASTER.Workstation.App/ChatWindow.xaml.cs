@@ -531,10 +531,8 @@ public partial class ChatWindow : UserControl
             }
             else
             {
-                answer = await OllamaChatClient.SendAsync(
-                    settings.OllamaEndpoint,
-                    settings.OllamaModel,
-                    history);
+                answer = await SendWithOllamaRecoveryAsync(
+                    settings.OllamaEndpoint, settings.OllamaModel, history);
                 providerDescription = $"Локальная Qwen · {settings.OllamaModel}";
             }
             WorkspaceActivityLog.Write("PERFORMANCE",
@@ -822,6 +820,45 @@ public partial class ChatWindow : UserControl
         if (!result.Succeeded)
             return "FL Studio вернула ошибку: " + result.Message;
         return "FL Studio подтвердила ответ скрипта ASTER: " + result.Message;
+    }
+
+    private async Task<string> SendWithOllamaRecoveryAsync(
+        string endpoint,
+        string model,
+        IReadOnlyList<(string Role, string Content)> history)
+    {
+        var monitor = OllamaConnectionMonitor.Shared;
+        monitor.UpdateConfiguration(endpoint, model);
+
+        for (var attempt = 1; attempt <= 3; attempt++)
+        {
+            await monitor.CheckNowAsync();
+            var snapshot = monitor.Current;
+            if (snapshot.IsReady) break;
+
+            StatusText.Text = $"Ollama пока недоступна. ASTER восстанавливает подключение ({attempt}/3)…";
+            WorkspaceActivityLog.Write("OLLAMA_RECOVERY", $"Попытка проверки подключения {attempt}/3: {snapshot.Message}");
+            if (attempt < 3)
+                await Task.Delay(TimeSpan.FromSeconds(attempt * 3));
+        }
+
+        if (!monitor.Current.IsReady)
+            throw new InvalidOperationException(
+                "Не удалось подключиться к локальной Ollama. " + monitor.Current.Message +
+                " Текст сообщения сохранён в истории — можно отправить его повторно после восстановления.");
+
+        try
+        {
+            return await OllamaChatClient.SendAsync(endpoint, model, history);
+        }
+        catch (HttpRequestException ex)
+        {
+            WorkspaceActivityLog.Write("OLLAMA_RECOVERY", "Соединение прервалось во время запроса. Выполняется одна повторная проверка: " + ex.Message);
+            await monitor.CheckNowAsync();
+            if (!monitor.Current.IsReady) throw;
+            StatusText.Text = "Соединение восстановлено. Повторяем запрос один раз…";
+            return await OllamaChatClient.SendAsync(endpoint, model, history);
+        }
     }
 
     private static List<McpServerEntry> ReadConfiguredMcpServers(string? requiredNameToken = null)
