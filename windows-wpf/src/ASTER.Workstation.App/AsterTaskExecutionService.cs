@@ -21,7 +21,7 @@ public sealed record AsterTaskSnapshot(
 public static class AsterTaskExecutionService
 {
     private static readonly Regex PlanLine = new(
-        @"^\s*(?:\\d+[.)]|[-*•])\s+(.+?)\s*$",
+        @"^\s*(?:\d+[.)]|[-*•])\s+(.+?)\s*$",
         RegexOptions.Compiled | RegexOptions.Multiline);
 
     public static async Task<long> StartAsync(
