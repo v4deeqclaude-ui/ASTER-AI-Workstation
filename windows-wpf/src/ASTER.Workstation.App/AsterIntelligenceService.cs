@@ -12,7 +12,8 @@ public static class AsterIntelligenceService
         string workspaceKey,
         string workspaceTitle,
         string? workspaceInstructions,
-        IReadOnlyList<AsterMemoryEntry> memories)
+        IReadOnlyList<AsterMemoryEntry> memories,
+        string userMessage)
     {
         var prompt = new StringBuilder();
 
@@ -30,6 +31,8 @@ public static class AsterIntelligenceService
         prompt.AppendLine("8. Используй память только когда она действительно относится к текущей задаче. Новое прямое указание пользователя важнее старой записи.");
         prompt.AppendLine("9. Не раскрывай внутренние рассуждения. Давай краткое объяснение решения и полезный результат.");
         prompt.AppendLine("10. Если не уверен — честно скажи об ограничении и предложи безопасный следующий шаг.");
+        prompt.AppendLine();
+        prompt.AppendLine(AsterTaskPlanner.BuildGuidance(workspaceKey, userMessage));
         prompt.AppendLine();
         prompt.Append("ТЕКУЩИЙ РАЗДЕЛ: ").Append(workspaceTitle).Append(" (").Append(workspaceKey).AppendLine(").");
 
