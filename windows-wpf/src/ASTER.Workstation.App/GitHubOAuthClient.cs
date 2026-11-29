@@ -9,7 +9,7 @@ namespace ASTER.Workstation.App;
 
 internal static class GitHubOAuthClient
 {
-    private const string ClientId = "Iv23lipLipiExiGKKpH2O1Dh";
+    private const string ClientId = "Iv23lipExiGKKpH2O1Dh";
     private const string RedirectUri = "http://127.0.0.1:17844/github/callback";
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(30) };
     private static readonly string Root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ASTER", "GitHub");
