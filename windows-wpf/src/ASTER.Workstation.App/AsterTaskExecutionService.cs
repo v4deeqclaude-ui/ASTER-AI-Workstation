@@ -245,6 +245,7 @@ public static class AsterTaskExecutionService
         command.Parameters.AddWithValue("$verify", requiresVerification ? 1 : 0);
         command.Parameters.AddWithValue("$now", DateTime.UtcNow.ToString("O"));
         await command.ExecuteNonQueryAsync(cancellationToken);
+        await TryCompleteTaskAsync(database, taskId, cancellationToken);
     }
 
     public static async Task MarkFailedAsync(
@@ -531,6 +532,8 @@ public static class AsterTaskExecutionService
         {
             "Planning" => "составляется план",
             "PlanReady" => "план подготовлен; выполнение ещё не подтверждено",
+            "InProgress" => "выполняется; контрольные точки сохраняются",
+            "Completed" => "выполнена и проверена",
             "AwaitingVerification" => "ожидает проверки фактического результата",
             "AwaitingApproval" => "ожидает разрешения пользователя",
             "Blocked" => "заблокирована ошибкой инструмента",
