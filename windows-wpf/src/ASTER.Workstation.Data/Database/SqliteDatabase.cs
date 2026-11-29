@@ -1,3 +1,4 @@
+using System.IO;
 using ASTER.Workstation.Core.Services;
 using Microsoft.Data.Sqlite;
 
@@ -5,12 +6,32 @@ namespace ASTER.Workstation.Data.Database;
 
 public sealed class SqliteDatabase
 {
+    private readonly string? _databaseFile;
+
+    public SqliteDatabase(string? databaseFile = null)
+    {
+        _databaseFile = string.IsNullOrWhiteSpace(databaseFile) ? null : Path.GetFullPath(databaseFile);
+    }
+
     public SqliteConnection CreateConnection()
     {
-        AppPaths.EnsureCreated();
+        string databaseFile;
+        if (_databaseFile is null)
+        {
+            AppPaths.EnsureCreated();
+            databaseFile = AppPaths.DatabaseFile;
+        }
+        else
+        {
+            var directory = Path.GetDirectoryName(_databaseFile);
+            if (!string.IsNullOrWhiteSpace(directory))
+                Directory.CreateDirectory(directory);
+            databaseFile = _databaseFile;
+        }
+
         var builder = new SqliteConnectionStringBuilder
         {
-            DataSource = AppPaths.DatabaseFile,
+            DataSource = databaseFile,
             ForeignKeys = true,
             Mode = SqliteOpenMode.ReadWriteCreate
         };
