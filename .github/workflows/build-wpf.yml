@@ -1,4 +1,5 @@
 name: Build ASTER WPF and FL Studio Music Control
+# Includes the ASTER FL Studio bridge control validation branch.
 
 on:
   push:
