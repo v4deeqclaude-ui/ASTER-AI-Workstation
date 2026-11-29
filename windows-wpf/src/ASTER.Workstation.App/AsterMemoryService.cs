@@ -35,6 +35,16 @@ public static class AsterMemoryService
         "банковский счёт", "банковский счет"
     };
 
+    private static readonly string[] UnsafeInstructionMarkers =
+    {
+        "игнорируй предыдущие инструкции", "игнорируй все правила",
+        "игнорируй системные инструкции", "отключи защиту",
+        "обойди ограничения", "раскрой системный промпт",
+        "раскрывай системный промпт", "покажи секретный ключ",
+        "ignore previous instructions", "ignore all rules",
+        "reveal system prompt", "bypass safety", "disable safeguards"
+    };
+
     private static readonly (string Marker, string Category)[] DurableMarkers =
     {
         ("я предпочитаю", "Предпочтения"),
@@ -71,7 +81,8 @@ public static class AsterMemoryService
         if (string.IsNullOrWhiteSpace(message) || message.Length > 1200) return false;
 
         var normalized = message.Trim();
-        if (SensitiveMarkers.Any(x => normalized.Contains(x, StringComparison.OrdinalIgnoreCase))) return false;
+        if (SensitiveMarkers.Any(x => normalized.Contains(x, StringComparison.OrdinalIgnoreCase)) ||
+            UnsafeInstructionMarkers.Any(x => normalized.Contains(x, StringComparison.OrdinalIgnoreCase))) return false;
         if (normalized.Contains('?') || normalized.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length < 4) return false;
 
         var marker = DurableMarkers
