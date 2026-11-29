@@ -17,7 +17,7 @@ public static class AsterAdaptiveLearningService
     private static readonly string[] DurableMarkers =
     {
         "в дальнейшем", "впредь", "в будущем", "всегда", "никогда",
-        "больше не", "запомни", "я предпочитаю", "предпочитаю",
+        "больше не", "каждый раз", "запомни", "я предпочитаю", "предпочитаю",
         "мне удобнее", "мне важно", "мне нравится", "мне не нравится",
         "я не люблю"
     };
@@ -47,8 +47,9 @@ public static class AsterAdaptiveLearningService
             return null;
 
         var markerIndex = normalized.IndexOf(marker, StringComparison.OrdinalIgnoreCase);
-        var instruction = normalized[(markerIndex + marker.Length)..]
-            .Trim()
+        var instruction = marker == "каждый раз"
+            ? normalized
+            : normalized[(markerIndex + marker.Length)..].Trim()
             .TrimStart(':', ',', ';', '-', '—', ' ')
             .Trim()
             .TrimEnd('.', '!', ';');
