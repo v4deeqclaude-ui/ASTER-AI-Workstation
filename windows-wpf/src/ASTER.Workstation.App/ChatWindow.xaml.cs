@@ -329,7 +329,7 @@ public partial class ChatWindow : UserControl
             var intelligencePrompt = AsterIntelligenceService.BuildSystemPrompt(
                 _workspaceKey, _sectionTitle, _systemPrompt, memories, text, priorUserMessage);
             if (!string.IsNullOrWhiteSpace(_additionalWorkspaceContext))
-                intelligencePrompt += "\\n\\n" + _additionalWorkspaceContext;
+                intelligencePrompt += "\n\n" + _additionalWorkspaceContext;
             history.Insert(0, ("system", intelligencePrompt));
             if (memories.Count > 0)
                 await AsterMemoryService.MarkUsedAsync(_database, memories.Select(x => x.Id));
