@@ -337,6 +337,11 @@ public partial class ChatWindow : UserControl
 
             if (_workspaceKey == "MUSIC" && TryExecuteMusicCommand(text, out var directResponse))
             {
+                if (activeTaskId is null)
+                {
+                    try { activeTaskId = await AsterTaskExecutionService.StartAsync(_database, _workspaceKey, taskAnalysis.Goal); }
+                    catch (Exception taskError) { WorkspaceActivityLog.Write("TASK_ENGINE", "Не удалось создать запись прямой команды FL Studio: " + taskError.Message); }
+                }
                 AddMessage("assistant", directResponse);
                 await SaveMessageAsync("assistant", directResponse);
                 if (activeTaskId is long musicTaskId)
@@ -410,6 +415,8 @@ public partial class ChatWindow : UserControl
                             MessageBoxImage.Warning) == MessageBoxResult.Yes).Task,
                     onActionEvent: async actionEvent =>
                     {
+                        if (activeTaskId is null)
+                            activeTaskId = await AsterTaskExecutionService.StartAsync(_database, _workspaceKey, taskAnalysis.Goal);
                         if (activeTaskId is not long taskId) return;
                         await AsterTaskExecutionService.RecordActionAsync(_database, taskId, actionEvent);
                         var snapshot = await AsterTaskExecutionService.GetLatestAsync(_database, _workspaceKey);
