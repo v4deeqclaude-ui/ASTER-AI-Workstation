@@ -237,6 +237,27 @@ public static class AsterTaskExecutionService
             DateTime.TryParse(reader.GetString(3), out var updated) ? updated : DateTime.MinValue);
     }
 
+    public static bool IsSafeToRetryReadOnlyTool(string toolName)
+    {
+        var tokens = (toolName ?? "").Split(new[] { '_', '-', '.', ' ' }, StringSplitOptions.RemoveEmptyEntries);
+        if (tokens.Length == 0) return false;
+        var writeTokens = new[]
+        {
+            "create", "add", "insert", "update", "edit", "set", "delete", "remove",
+            "write", "save", "send", "execute", "run", "start", "stop", "move",
+            "upload", "publish", "deploy", "install", "commit", "push", "export"
+        };
+        if (writeTokens.Any(token => tokens.Any(part => string.Equals(part, token, StringComparison.OrdinalIgnoreCase))))
+            return false;
+
+        var readTokens = new[]
+        {
+            "get", "list", "read", "search", "find", "inspect", "check", "status",
+            "describe", "query", "fetch", "show", "enumerate", "discover"
+        };
+        return readTokens.Any(token => tokens.Any(part => string.Equals(part, token, StringComparison.OrdinalIgnoreCase)));
+    }
+
     public static string FormatProgress(AsterTaskSnapshot snapshot)
     {
         var state = snapshot.Status switch
