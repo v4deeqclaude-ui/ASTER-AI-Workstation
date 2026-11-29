@@ -261,6 +261,7 @@ public partial class ChatWindow : UserControl
         _attachments.Clear();
         UpdateAttachmentsLabel();
         StatusText.Text = "ASTER обращается к Qwen…";
+        long? activeTaskId = null;
 
         try
         {
@@ -321,7 +322,6 @@ public partial class ChatWindow : UserControl
                 await AsterMemoryService.MarkUsedAsync(_database, memories.Select(x => x.Id));
 
             var taskAnalysis = AsterReasoningService.Analyze(_workspaceKey, text, priorUserMessage);
-            long? activeTaskId = null;
             if (taskAnalysis.RequiresPlan || taskAnalysis.RequiresVerification || taskAnalysis.RequiresApproval)
             {
                 try
