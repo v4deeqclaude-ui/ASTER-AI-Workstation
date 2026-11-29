@@ -12,6 +12,7 @@ public sealed class MusicWorkspaceControl : UserControl
     private readonly TextBlock _details = new();
     private Button _launchButton = new();
     private Button _installButton = new();
+    private Button _loopMidiButton = new();
 
     private const string MusicSystemPrompt = """
 Ты — ASTER Music Producer, музыкальный продюсер, композитор, аранжировщик и звукорежиссёр.
@@ -89,6 +90,11 @@ public sealed class MusicWorkspaceControl : UserControl
         _installButton = MakeButton("Установить скрипт", "#21445C", "#EAF7FC");
         _installButton.Margin = new Thickness(6, 0, 0, 0); _installButton.Click += InstallScript_Click;
         buttons.Children.Add(_installButton);
+        _loopMidiButton = MakeButton("Скачать loopMIDI", "#21445C", "#EAF7FC");
+        _loopMidiButton.Margin = new Thickness(6, 0, 0, 0);
+        _loopMidiButton.ToolTip = "Официальная страница виртуального MIDI-порта loopMIDI";
+        _loopMidiButton.Click += OpenLoopMidiDownload_Click;
+        buttons.Children.Add(_loopMidiButton);
         var bridgeTestButton = MakeButton("Проверить связь", "#16C8F5", "#07131D");
         bridgeTestButton.Margin = new Thickness(6, 0, 0, 0);
         bridgeTestButton.Click += BridgeTest_Click;
@@ -144,7 +150,7 @@ public sealed class MusicWorkspaceControl : UserControl
             _status.Text = result.Installation is null ? "FL Studio не обнаружена" :
                 result.IsRunning ? "FL Studio обнаружена · запущена" : "FL Studio обнаружена · не запущена";
             _details.Text = result.Installation is null ? result.Message :
-                $"Версия: {result.Installation.ProductVersion} · Скрипт ASTER: {(result.BridgeScriptInstalled ? "установлен" : "не установлен")}\n{result.Message}";
+                $"Версия: {result.Installation.ProductVersion} · Скрипт ASTER: {(result.BridgeScriptInstalled ? "установлен" : "не установлен")} · loopMIDI: {(result.LoopMidiRunning ? "запущен" : "не запущен")}\n{result.Message}";
             _launchButton.IsEnabled = result.Installation is not null && !result.IsRunning;
             _installButton.IsEnabled = result.Installation is not null;
             WorkspaceActivityLog.Write("FL_STUDIO", result.Message);
@@ -229,7 +235,7 @@ public sealed class MusicWorkspaceControl : UserControl
             RefreshStatus();
             MessageBox.Show(Window.GetWindow(this),
                 "Скрипт ASTER установлен:\n\n" + path +
-                "\n\nВыбери «ASTER AI Music Bridge (user)» в Options → MIDI settings → Controller type внутри FL Studio.",
+                "\n\nДля подключения без физической MIDI-клавиатуры сначала создай виртуальный порт в loopMIDI. Затем в FL Studio открой Options → MIDI settings, выбери этот порт в разделе Input, включи Enable и назначь Controller type «ASTER AI Music Bridge (user)».",
                 "ASTER Music — скрипт установлен", MessageBoxButton.OK, MessageBoxImage.Information);
             WorkspaceActivityLog.Write("FL_STUDIO", "Установлен MIDI script: " + path);
         }
@@ -238,6 +244,24 @@ public sealed class MusicWorkspaceControl : UserControl
             MessageBox.Show(Window.GetWindow(this), "Не удалось установить скрипт ASTER.\n\n" + ex.Message,
                 "ASTER Music — ошибка", MessageBoxButton.OK, MessageBoxImage.Error);
             WorkspaceActivityLog.Write("ERROR", "FL Studio script installation failed: " + ex.Message);
+        }
+    }
+
+
+    private void OpenLoopMidiDownload_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            Process.Start(new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = "https://www.tobias-erichsen.de/software/loopmidi.html",
+                UseShellExecute = true
+            });
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(Window.GetWindow(this), ex.Message,
+                "ASTER Music — не удалось открыть страницу", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 
