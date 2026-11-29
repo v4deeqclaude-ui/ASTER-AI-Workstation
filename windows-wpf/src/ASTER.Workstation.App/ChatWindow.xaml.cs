@@ -365,7 +365,8 @@ public partial class ChatWindow : UserControl
                     {
                         "FAILED" => "Передача команды в FL Studio завершилась ошибкой.",
                         "NOT_EXECUTED" => "Действие отменено; команда не отправлялась.",
-                        _ => "Команда отправлена в FL Studio; изменение в самой программе ещё не подтверждено."
+                        "RESPONSE_RECEIVED" => "FL Studio вернула ответ скрипта; для сложных изменений требуется отдельная проверка состояния проекта.",
+                        _ => "Ответ FL Studio не получен; фактическое выполнение команды не подтверждено."
                     };
                     await AsterTaskExecutionService.RecordActionAsync(
                         _database, musicTaskId,
