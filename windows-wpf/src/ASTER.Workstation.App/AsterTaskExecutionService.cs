@@ -39,12 +39,15 @@ public static class AsterTaskExecutionService
         command.CommandText = """
             INSERT INTO AsterTaskRuns (Workspace, Goal, Status, CreatedUtc, UpdatedUtc)
             VALUES ($workspace, $goal, 'Planning', $now, $now);
-            SELECT last_insert_rowid();
             """;
         command.Parameters.AddWithValue("$workspace", string.IsNullOrWhiteSpace(workspace) ? "CHAT" : workspace);
         command.Parameters.AddWithValue("$goal", SanitizeStoredText(goal, 4000));
         command.Parameters.AddWithValue("$now", DateTime.UtcNow.ToString("O"));
-        return (long)(await command.ExecuteScalarAsync(cancellationToken) ?? 0L);
+        await command.ExecuteNonQueryAsync(cancellationToken);
+
+        await using var idCommand = connection.CreateCommand();
+        idCommand.CommandText = "SELECT last_insert_rowid();";
+        return (long)(await idCommand.ExecuteScalarAsync(cancellationToken) ?? 0L);
     }
 
     public static IReadOnlyList<string> ExtractPlanSteps(string answer, string goal)
