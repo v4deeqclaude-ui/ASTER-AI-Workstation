@@ -24,7 +24,7 @@ public static class AsterTaskPlanner
     public static string BuildGuidance(string workspaceKey, string userMessage, string? priorUserMessage = null)
     {
         var message = (userMessage ?? "").Trim();
-        var wordCount = Regex.Matches(message, @"[\\p{L}\\p{N}]{2,}").Count;
+        var wordCount = Regex.Matches(message, @"[\p{L}\p{N}]{2,}").Count;
         var isShortFollowUp = wordCount <= 4 &&
             new[] { "да", "давай", "продолжай", "продолжим", "сделай", "делай", "так", "верно", "хорошо", "ок", "ещё", "дальше" }
                 .Any(marker => message.Equals(marker, StringComparison.OrdinalIgnoreCase) ||
@@ -34,10 +34,10 @@ public static class AsterTaskPlanner
             : message;
         if (message.Length == 0) return "ЗАПРОС: пользователь пока не предоставил текстовую задачу.";
 
-        var words = Regex.Matches(message, @"[\p{L}\p{N}]{3,}").Count;
+        var words = Regex.Matches(planningMessage, @"[\p{L}\p{N}]{3,}").Count;
         var hasAction = ActionWords.Any(x => message.Contains(x, StringComparison.OrdinalIgnoreCase));
         var hasSequence = MultiStepWords.Any(x => message.Contains(x, StringComparison.OrdinalIgnoreCase));
-        var hasSeveralRequests = Regex.IsMatch(message, @"(?:\n\s*[-*•]\s|\n\s*\d+[.)]\s)|(?:;\s*и\s)|(?:,\s*а\s)");
+        var hasSeveralRequests = Regex.IsMatch(planningMessage, @"(?:\n\s*[-*•]\s|\n\s*\d+[.)]\s)|(?:;\s*и\s)|(?:,\s*а\s)");
 
         var complexity = (hasSequence || hasSeveralRequests || (hasAction && words >= 18))
             ? "MULTI_STEP"
@@ -66,7 +66,7 @@ public static class AsterTaskPlanner
         };
 
         return isShortFollowUp && !string.IsNullOrWhiteSpace(priorUserMessage)
-            ? "КОНТЕКСТ ПРОДОЛЖЕНИЯ: текущее короткое сообщение относится к предыдущей задаче.\\n" + guidance
+            ? "КОНТЕКСТ ПРОДОЛЖЕНИЯ: текущее короткое сообщение относится к предыдущей задаче.\n" + guidance
             : guidance;
     }
 }
