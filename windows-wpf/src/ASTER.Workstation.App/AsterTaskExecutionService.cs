@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.RegularExpressions;
 using ASTER.Workstation.Data.Database;
 using Microsoft.Data.Sqlite;
@@ -290,6 +291,217 @@ public static class AsterTaskExecutionService
             reader.GetInt64(0), reader.GetString(1), reader.GetString(2),
             reader.GetInt32(4), reader.GetInt32(5),
             DateTime.TryParse(reader.GetString(3), out var updated) ? updated : DateTime.MinValue);
+    }
+
+    public static async Task<AsterTaskSnapshot?> GetLatestActiveAsync(
+        SqliteDatabase database,
+        string workspace,
+        CancellationToken cancellationToken = default)
+    {
+        await using var connection = database.CreateConnection();
+        await connection.OpenAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT r.Id, r.Goal, r.Status, r.UpdatedUtc,
+                   (SELECT COUNT(*) FROM AsterTaskSteps s WHERE s.TaskId = r.Id),
+                   (SELECT COUNT(*) FROM AsterTaskActions a WHERE a.TaskId = r.Id)
+            FROM AsterTaskRuns r
+            WHERE r.Workspace = $workspace AND r.Status NOT IN ('Completed', 'Cancelled')
+            ORDER BY r.Id DESC LIMIT 1;
+            """;
+        command.Parameters.AddWithValue("$workspace", workspace);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        if (!await reader.ReadAsync(cancellationToken)) return null;
+        return new AsterTaskSnapshot(
+            reader.GetInt64(0), SanitizeStoredText(reader.GetString(1), 4000), reader.GetString(2),
+            reader.GetInt32(4), reader.GetInt32(5),
+            DateTime.TryParse(reader.GetString(3), out var updated) ? updated : DateTime.MinValue);
+    }
+
+    public static async Task<AsterTaskResumeSnapshot?> GetLatestActiveDetailsAsync(
+        SqliteDatabase database,
+        string workspace,
+        CancellationToken cancellationToken = default)
+    {
+        var task = await GetLatestActiveAsync(database, workspace, cancellationToken);
+        if (task is null) return null;
+
+        var steps = new List<AsterTaskStepSnapshot>();
+        var actions = new List<AsterTaskActionEvent>();
+        await using var connection = database.CreateConnection();
+        await connection.OpenAsync(cancellationToken);
+
+        await using (var stepCommand = connection.CreateCommand())
+        {
+            stepCommand.CommandText = """
+                SELECT Position, Title, Status, Result, UpdatedUtc
+                FROM AsterTaskSteps WHERE TaskId = $taskId ORDER BY Position;
+                """;
+            stepCommand.Parameters.AddWithValue("$taskId", task.Id);
+            await using var reader = await stepCommand.ExecuteReaderAsync(cancellationToken);
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                steps.Add(new AsterTaskStepSnapshot(
+                    reader.GetInt32(0),
+                    SanitizeStoredText(reader.GetString(1), 240),
+                    reader.GetString(2),
+                    reader.IsDBNull(3) ? null : SanitizeStoredText(reader.GetString(3), 500),
+                    DateTime.TryParse(reader.GetString(4), out var updated) ? updated : DateTime.MinValue));
+            }
+        }
+
+        await using (var actionCommand = connection.CreateCommand())
+        {
+            actionCommand.CommandText = """
+                SELECT ToolName, Status, Summary
+                FROM AsterTaskActions WHERE TaskId = $taskId
+                ORDER BY Id DESC LIMIT 8;
+                """;
+            actionCommand.Parameters.AddWithValue("$taskId", task.Id);
+            await using var reader = await actionCommand.ExecuteReaderAsync(cancellationToken);
+            while (await reader.ReadAsync(cancellationToken))
+                actions.Add(new AsterTaskActionEvent(
+                    Limit(reader.GetString(0), 160),
+                    Limit(reader.GetString(1), 40),
+                    SanitizeStoredText(reader.GetString(2), 500)));
+        }
+        actions.Reverse();
+        return new AsterTaskResumeSnapshot(task, steps, actions);
+    }
+
+    public static async Task<string> BuildResumeContextAsync(
+        SqliteDatabase database,
+        string workspace,
+        CancellationToken cancellationToken = default)
+    {
+        var snapshot = await GetLatestActiveDetailsAsync(database, workspace, cancellationToken);
+        if (snapshot is null) return "";
+
+        var output = new StringBuilder();
+        output.AppendLine("АКТИВНАЯ ЗАДАЧА ИЗ ЛОКАЛЬНОГО ЖУРНАЛА ASTER:");
+        output.AppendLine("Цель: " + SanitizeStoredText(snapshot.Task.Goal, 1200));
+        output.AppendLine("Состояние: " + snapshot.Task.Status + ".");
+        if (snapshot.Steps.Count > 0)
+        {
+            output.AppendLine("Контрольные этапы:");
+            foreach (var step in snapshot.Steps.Take(5))
+            {
+                output.Append(step.Position).Append(". [").Append(step.Status).Append("] ")
+                    .Append(step.Title);
+                if (!string.IsNullOrWhiteSpace(step.Result))
+                    output.Append(" — ").Append(step.Result);
+                output.AppendLine();
+            }
+        }
+        if (snapshot.Actions.Count > 0)
+        {
+            output.AppendLine("Последние действия инструментов:");
+            foreach (var action in snapshot.Actions.TakeLast(6))
+                output.Append("• ").Append(action.ToolName).Append(" [")
+                    .Append(action.Status).Append("] ").AppendLine(action.Summary);
+        }
+
+        output.AppendLine("Это контрольная точка, а не разрешение на повтор действий. Не повторяй запись, удаление, отправку, публикацию, установку или иные внешние действия автоматически.");
+        output.AppendLine("Если задача ожидает проверки — сначала используй безопасную read-only проверку. Если она заблокирована или ожидает подтверждения — объясни причину и дождись решения пользователя. Не объявляй задачу завершённой без проверенного результата.");
+        var result = output.ToString().Trim();
+        return result.Length <= 5_000 ? result : result[..5_000] + "\n[Контекст задачи сокращён]";
+    }
+
+    public static async Task UpdateStepStatusAsync(
+        SqliteDatabase database,
+        long taskId,
+        int position,
+        string status,
+        string? result = null,
+        CancellationToken cancellationToken = default)
+    {
+        var allowed = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "Pending", "InProgress", "AwaitingApproval", "AwaitingVerification",
+            "Blocked", "Completed", "Skipped"
+        };
+        if (!allowed.Contains(status))
+            throw new ArgumentException("Недопустимый статус этапа задачи.", nameof(status));
+
+        await using var connection = database.CreateConnection();
+        await connection.OpenAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            UPDATE AsterTaskSteps
+            SET Status = $status, Result = $result, UpdatedUtc = $now
+            WHERE TaskId = $taskId AND Position = $position;
+            """;
+        command.Parameters.AddWithValue("$taskId", taskId);
+        command.Parameters.AddWithValue("$position", position);
+        command.Parameters.AddWithValue("$status", status);
+        command.Parameters.AddWithValue("$result", string.IsNullOrWhiteSpace(result) ? DBNull.Value : SanitizeStoredText(result, 500));
+        command.Parameters.AddWithValue("$now", DateTime.UtcNow.ToString("O"));
+        var changed = await command.ExecuteNonQueryAsync(cancellationToken);
+        if (changed == 0) throw new InvalidOperationException("Этап задачи не найден.");
+
+        var taskStatus = status switch
+        {
+            "Blocked" => "Blocked",
+            "AwaitingApproval" => "AwaitingApproval",
+            "AwaitingVerification" => "AwaitingVerification",
+            "InProgress" => "InProgress",
+            _ => "InProgress"
+        };
+        await using var updateTask = connection.CreateCommand();
+        updateTask.CommandText = """
+            UPDATE AsterTaskRuns
+            SET Status = CASE
+                WHEN Status = 'Blocked' AND $status <> 'InProgress' THEN 'Blocked'
+                WHEN $status = 'Blocked' THEN 'Blocked'
+                WHEN $status = 'AwaitingApproval' THEN 'AwaitingApproval'
+                WHEN $status = 'AwaitingVerification' THEN 'AwaitingVerification'
+                ELSE $status
+            END,
+            UpdatedUtc = $now
+            WHERE Id = $taskId;
+            """;
+        updateTask.Parameters.AddWithValue("$taskId", taskId);
+        updateTask.Parameters.AddWithValue("$status", taskStatus);
+        updateTask.Parameters.AddWithValue("$now", DateTime.UtcNow.ToString("O"));
+        await updateTask.ExecuteNonQueryAsync(cancellationToken);
+
+        if (status.Equals("Completed", StringComparison.OrdinalIgnoreCase) ||
+            status.Equals("Skipped", StringComparison.OrdinalIgnoreCase))
+            await TryCompleteTaskAsync(database, taskId, cancellationToken);
+    }
+
+    public static async Task<bool> TryCompleteTaskAsync(
+        SqliteDatabase database,
+        long taskId,
+        CancellationToken cancellationToken = default)
+    {
+        await using var connection = database.CreateConnection();
+        await connection.OpenAsync(cancellationToken);
+        await using var check = connection.CreateCommand();
+        check.CommandText = """
+            SELECT
+                (SELECT COUNT(*) FROM AsterTaskSteps
+                    WHERE TaskId = $taskId AND Status NOT IN ('Completed', 'Skipped')),
+                (SELECT COUNT(*) FROM AsterTaskActions
+                    WHERE TaskId = $taskId AND Status NOT IN ('VERIFIED', 'USER_VERIFIED'));
+            """;
+        check.Parameters.AddWithValue("$taskId", taskId);
+        await using var reader = await check.ExecuteReaderAsync(cancellationToken);
+        if (!await reader.ReadAsync(cancellationToken)) return false;
+        var incompleteSteps = reader.GetInt32(0);
+        var unverifiedActions = reader.GetInt32(1);
+        await reader.DisposeAsync();
+        if (incompleteSteps > 0 || unverifiedActions > 0) return false;
+
+        await using var update = connection.CreateCommand();
+        update.CommandText = """
+            UPDATE AsterTaskRuns SET Status = 'Completed', UpdatedUtc = $now
+            WHERE Id = $taskId AND Status NOT IN ('Blocked', 'AwaitingApproval', 'Cancelled');
+            """;
+        update.Parameters.AddWithValue("$taskId", taskId);
+        update.Parameters.AddWithValue("$now", DateTime.UtcNow.ToString("O"));
+        await update.ExecuteNonQueryAsync(cancellationToken);
+        return true;
     }
 
     public static bool IsSafeToRetryReadOnlyTool(string toolName)
