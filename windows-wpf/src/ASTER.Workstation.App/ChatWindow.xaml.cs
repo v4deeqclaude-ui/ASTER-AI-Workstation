@@ -344,6 +344,23 @@ public partial class ChatWindow : UserControl
         ScrollToEnd();
     }
 
+    private void CopyMessage_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string content } || string.IsNullOrEmpty(content))
+            return;
+
+        try
+        {
+            Clipboard.SetText(content);
+            StatusText.Text = "Сообщение скопировано в буфер обмена.";
+            WorkspaceActivityLog.Write("CHAT", $"Скопировано сообщение из раздела «{_sectionTitle}».");
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = "Не удалось скопировать сообщение: " + ex.Message;
+        }
+    }
+
     private void ScrollToEnd()
     {
         if (_messages.Count > 0) MessagesList.ScrollIntoView(_messages[^1]);
