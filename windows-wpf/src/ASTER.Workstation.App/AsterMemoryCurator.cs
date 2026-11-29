@@ -26,7 +26,9 @@ public static class AsterMemoryCurator
     private static readonly string[] SensitiveMarkers =
     {
         "пароль", "password", "api key", "api-key", "токен", "token",
-        "secret", "секретный ключ", "номер карты", "cvv", "private key"
+        "secret", "секретный ключ", "номер карты", "cvv", "private key",
+        "диагноз", "болезнь", "лекарств", "беремен", "депресс", "интим",
+        "религ", "политическ", "сексуальн", "паспорт", "номер телефона"
     };
 
     public static async Task<int> CurateFromMessageAsync(
@@ -66,11 +68,12 @@ public static class AsterMemoryCurator
         string response;
         try
         {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
             response = await OllamaChatClient.SendAsync(endpoint, model, new[]
             {
                 ("system", "Ты — модуль отбора локальной памяти ASTER. Следуй формату JSON и не добавляй пояснений."),
                 ("user", request)
-            });
+            }, timeout.Token);
         }
         catch
         {
