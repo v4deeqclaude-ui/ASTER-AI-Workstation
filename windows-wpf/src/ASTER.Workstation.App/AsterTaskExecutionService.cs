@@ -284,7 +284,7 @@ public static class AsterTaskExecutionService
 
     public static string SanitizeStoredText(string? value, int maxLength = 500)
     {
-        var safe = (value ?? "").Replace("\\r", " ").Replace("\\n", " ").Trim();
+        var safe = (value ?? "").Replace("\r", " ").Replace("\n", " ").Trim();
         var sensitiveMarkers = new[]
         {
             "парол", "api key", "api_key", "access token", "access_token",
