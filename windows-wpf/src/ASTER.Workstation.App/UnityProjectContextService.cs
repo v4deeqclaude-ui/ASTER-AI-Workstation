@@ -137,17 +137,13 @@ public static class UnityProjectContextService
 
             foreach (var file in files)
             {
-                try
-                {
-                    if ((File.GetAttributes(file) & FileAttributes.ReparsePoint) != 0)
-                        continue;
-                    if (string.Equals(Path.GetExtension(file), extension, StringComparison.OrdinalIgnoreCase))
-                        yield return file;
-                }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-                {
-                    // Skip files whose metadata cannot be safely inspected.
-                }
+                bool isSafeFile;
+                try { isSafeFile = (File.GetAttributes(file) & FileAttributes.ReparsePoint) == 0; }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { continue; }
+
+                if (isSafeFile &&
+                    string.Equals(Path.GetExtension(file), extension, StringComparison.OrdinalIgnoreCase))
+                    yield return file;
             }
 
             IEnumerable<string> directories;
