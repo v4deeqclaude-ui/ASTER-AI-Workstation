@@ -143,11 +143,18 @@ public static class UnityProjectContextService
 
             foreach (var directory in directories)
             {
-                var info = new DirectoryInfo(directory);
-                if ((info.Attributes & FileAttributes.ReparsePoint) != 0 ||
-                    ExcludedDirectories.Contains(info.Name))
-                    continue;
-                pending.Push(directory);
+                try
+                {
+                    var info = new DirectoryInfo(directory);
+                    if ((info.Attributes & FileAttributes.ReparsePoint) != 0 ||
+                        ExcludedDirectories.Contains(info.Name))
+                        continue;
+                    pending.Push(directory);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    // Skip folders whose metadata cannot be safely inspected.
+                }
             }
         }
     }
