@@ -590,6 +590,65 @@ public partial class ChatWindow : UserControl
                 return FormatFlStudioResult(result);
             }
 
+            if (normalized.Contains("громкость") &&
+                Regex.Match(normalized, @"(?<percent>\\d{1,3})\\s*(?:%|процент(?:ов|а)?)") is { Success: true } volumeMatch)
+            {
+                var percent = int.Parse(volumeMatch.Groups["percent"].Value);
+                if (percent < 0 || percent > 100)
+                    return "Громкость должна быть от 0 до 100 процентов.";
+                var approved = MessageBox.Show(
+                    Window.GetWindow(this),
+                    $"Установить громкость выбранного канала на {percent}%? Текущее значение будет заменено.",
+                    "ASTER Music — громкость канала",
+                    MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes;
+                if (!approved) return "Изменение громкости отменено. Проект не изменён.";
+                var result = await connector.SendBridgeCommandAsync("set_channel_volume", new { volume = percent / 100.0 });
+                return FormatFlStudioResult(result);
+            }
+
+            if (normalized.Contains("панорам") &&
+                Regex.Match(normalized, @"(?<percent>-?\\d{1,3})\\s*%") is { Success: true } panMatch)
+            {
+                var percent = int.Parse(panMatch.Groups["percent"].Value);
+                if (normalized.Contains("влево")) percent = -Math.Abs(percent);
+                else if (normalized.Contains("вправо")) percent = Math.Abs(percent);
+                if (percent < -100 || percent > 100)
+                    return "Панорама должна быть от -100% (влево) до +100% (вправо).";
+                var approved = MessageBox.Show(
+                    Window.GetWindow(this),
+                    $"Установить панораму выбранного канала на {percent}%? Текущее значение будет заменено.",
+                    "ASTER Music — панорама канала",
+                    MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes;
+                if (!approved) return "Изменение панорамы отменено. Проект не изменён.";
+                var result = await connector.SendBridgeCommandAsync("set_channel_pan", new { pan = percent / 100.0 });
+                return FormatFlStudioResult(result);
+            }
+
+            if (normalized.Contains("заглуши выбранный канал") ||
+                normalized.Contains("выключи звук канала"))
+            {
+                var approved = MessageBox.Show(
+                    Window.GetWindow(this),
+                    "Заглушить выбранный канал Channel Rack?",
+                    "ASTER Music — Mute канала",
+                    MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes;
+                if (!approved) return "Отключение звука канала отменено.";
+                var result = await connector.SendBridgeCommandAsync("set_channel_mute", new { muted = true });
+                return FormatFlStudioResult(result);
+            }
+
+            if (normalized.Contains("включи звук канала"))
+            {
+                var approved = MessageBox.Show(
+                    Window.GetWindow(this),
+                    "Включить звук выбранного канала Channel Rack?",
+                    "ASTER Music — включение канала",
+                    MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes;
+                if (!approved) return "Включение звука канала отменено.";
+                var result = await connector.SendBridgeCommandAsync("set_channel_mute", new { muted = false });
+                return FormatFlStudioResult(result);
+            }
+
             if (normalized.Contains("создай басовую партию") ||
                 normalized.Contains("создай midi-мотив") ||
                 normalized.Contains("создай midi мотив"))
