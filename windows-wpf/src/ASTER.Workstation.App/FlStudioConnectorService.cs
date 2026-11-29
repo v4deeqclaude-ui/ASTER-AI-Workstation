@@ -373,7 +373,10 @@ def _process_command():
             selected_plugin = "не определён"
             if selected_index >= 0:
                 selected_name = str(channels.getChannelName(selected_index))
-                selected_plugin = str(plugins.getPluginName(selected_index))
+                try:
+                    selected_plugin = str(plugins.getPluginName(selected_index))
+                except:
+                    selected_plugin = "плагин не определён для этого типа канала"
             message = ("Состояние FL Studio: темп " + str(tempo) + " BPM; воспроизведение: " +
                 ("идёт" if playing else "остановлено") + "; паттерн " + str(pattern) +
                 "; каналов " + str(channel_count) + "; выбранный канал: " + selected_name +
@@ -381,6 +384,40 @@ def _process_command():
         elif action == "open_plugin_picker":
             ui.showPicker(0, 0)
             message = "Открыт выбор инструментов. Выбери плагин в FL Studio."
+        elif action == "set_channel_volume":
+            channel_index = channels.selectedChannel(1)
+            if channel_index < 0:
+                raise ValueError("Сначала выбери канал в Channel Rack.")
+            volume = float(params.get("volume", 0.8))
+            if volume < 0.0 or volume > 1.0:
+                raise ValueError("Громкость канала должна быть от 0 до 100 процентов.")
+            channels.setChannelVolume(channel_index, volume)
+            actual_volume = float(channels.getChannelVolume(channel_index))
+            if abs(actual_volume - volume) > 0.01:
+                raise RuntimeError("FL Studio не подтвердила установленную громкость.")
+            message = "Громкость канала " + str(channels.getChannelName(channel_index)) + " установлена и проверена: " + str(round(actual_volume * 100)) + "%."
+        elif action == "set_channel_pan":
+            channel_index = channels.selectedChannel(1)
+            if channel_index < 0:
+                raise ValueError("Сначала выбери канал в Channel Rack.")
+            pan = float(params.get("pan", 0.0))
+            if pan < -1.0 or pan > 1.0:
+                raise ValueError("Панорама должна быть от -100 до +100 процентов.")
+            channels.setChannelPan(channel_index, pan)
+            actual_pan = float(channels.getChannelPan(channel_index))
+            if abs(actual_pan - pan) > 0.01:
+                raise RuntimeError("FL Studio не подтвердила установленную панораму.")
+            message = "Панорама канала " + str(channels.getChannelName(channel_index)) + " установлена и проверена: " + str(round(actual_pan * 100)) + "%."
+        elif action == "set_channel_mute":
+            channel_index = channels.selectedChannel(1)
+            if channel_index < 0:
+                raise ValueError("Сначала выбери канал в Channel Rack.")
+            muted = bool(params.get("muted", True))
+            channels.muteChannel(channel_index, 1 if muted else 0)
+            actual_muted = bool(channels.isChannelMuted(channel_index))
+            if actual_muted != muted:
+                raise RuntimeError("FL Studio не подтвердила состояние Mute выбранного канала.")
+            message = ("Канал заглушён и проверен: " if muted else "Звук канала включён и проверен: ") + str(channels.getChannelName(channel_index)) + "."
         elif action == "add_steps":
             channel_index = channels.selectedChannel(1)
             if channel_index < 0:
