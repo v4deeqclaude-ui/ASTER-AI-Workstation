@@ -13,6 +13,7 @@ public sealed class AsterMemoryEntry
     public DateTime CreatedUtc { get; set; }
     public DateTime UpdatedUtc { get; set; }
     public int UseCount { get; set; }
+    public DateTime? LastUsedUtc { get; set; }
     public string DisplayText => $"[{Category}] {Fact}";
 }
 
@@ -27,6 +28,13 @@ public static class AsterMemoryService
     private static readonly (string Marker, string Category)[] DurableMarkers =
     {
         ("я предпочитаю", "Предпочтения"),
+        ("предпочитаю", "Предпочтения"),
+        ("мне важно", "Предпочтения"),
+        ("мне удобнее", "Предпочтения"),
+        ("я обычно", "Привычки"),
+        ("сейчас работаю над", "Проекты"),
+        ("я работаю над", "Проекты"),
+        ("мы делаем", "Проекты"),
         ("мне нравится", "Предпочтения"),
         ("мне не нравится", "Предпочтения"),
         ("я не люблю", "Предпочтения"),
@@ -38,22 +46,40 @@ public static class AsterMemoryService
         ("я решил", "Решения"),
         ("мы используем", "Технологии"),
         ("я использую", "Технологии"),
+        ("использую", "Технологии"),
         ("моя цель", "Цели"),
         ("моя программа", "Инструменты"),
         ("мой компьютер", "Оборудование")
     };
 
+    public static bool TryBuildMemoryCandidate(
+        string? message, out string category, out string fact, out double confidence)
+    {
+        category = "";
+        fact = "";
+        confidence = 0;
+        if (string.IsNullOrWhiteSpace(message) || message.Length > 1200) return false;
+
+        var normalized = message.Trim();
+        if (SensitiveMarkers.Any(x => normalized.Contains(x, StringComparison.OrdinalIgnoreCase))) return false;
+        if (normalized.Contains('?') || normalized.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length < 4) return false;
+
+        var marker = DurableMarkers
+            .Where(x => normalized.Contains(x.Marker, StringComparison.OrdinalIgnoreCase))
+            .OrderByDescending(x => x.Marker.Length)
+            .FirstOrDefault();
+        if (marker == default) return false;
+
+        fact = Regex.Replace(normalized, @"\s+", " ").Trim().TrimEnd('.', '!', ';');
+        if (fact.Length < 12 || fact.Length > 500) return false;
+        category = marker.Category;
+        confidence = marker.Marker == "запомни" ? 0.98 : 0.82;
+        return true;
+    }
+
     public static async Task CaptureFromUserMessageAsync(SqliteDatabase database, string workspace, string message)
     {
-        if (string.IsNullOrWhiteSpace(message) || message.Length > 1200) return;
-        var normalized = message.Trim();
-        if (SensitiveMarkers.Any(x => normalized.Contains(x, StringComparison.OrdinalIgnoreCase))) return;
-        if (normalized.Contains('?') || normalized.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length < 4) return;
-
-        var marker = DurableMarkers.FirstOrDefault(x => normalized.Contains(x.Marker, StringComparison.OrdinalIgnoreCase));
-        if (marker == default) return;
-        var fact = Regex.Replace(normalized, @"\s+", " ").Trim().TrimEnd('.', '!', ';');
-        if (fact.Length < 12 || fact.Length > 500) return;
+        if (!TryBuildMemoryCandidate(message, out var category, out var fact, out var confidence)) return;
 
         await using var connection = database.CreateConnection();
         await connection.OpenAsync();
@@ -66,11 +92,11 @@ public static class AsterMemoryService
                 Confidence = MAX(AsterMemories.Confidence, excluded.Confidence),
                 SourceWorkspace = excluded.SourceWorkspace;
             """;
-        command.Parameters.AddWithValue("$category", marker.Category);
+        command.Parameters.AddWithValue("$category", category);
         command.Parameters.AddWithValue("$fact", fact);
         command.Parameters.AddWithValue("$normalized", fact.ToLowerInvariant());
         command.Parameters.AddWithValue("$workspace", workspace);
-        command.Parameters.AddWithValue("$confidence", marker.Marker == "запомни" ? 0.98 : 0.82);
+        command.Parameters.AddWithValue("$confidence", confidence);
         command.Parameters.AddWithValue("$now", DateTime.UtcNow.ToString("O"));
         await command.ExecuteNonQueryAsync();
     }
@@ -81,7 +107,7 @@ public static class AsterMemoryService
         await using var connection = database.CreateConnection();
         await connection.OpenAsync();
         await using var command = connection.CreateCommand();
-        command.CommandText = "SELECT Id, Category, Fact, SourceWorkspace, Confidence, CreatedUtc, UpdatedUtc, UseCount FROM AsterMemories ORDER BY UpdatedUtc DESC;";
+        command.CommandText = "SELECT Id, Category, Fact, SourceWorkspace, Confidence, CreatedUtc, UpdatedUtc, UseCount, LastUsedUtc FROM AsterMemories ORDER BY UpdatedUtc DESC;";
         await using var reader = await command.ExecuteReaderAsync();
         while (await reader.ReadAsync()) items.Add(ReadEntry(reader));
         return items;
@@ -91,7 +117,7 @@ public static class AsterMemoryService
         SqliteDatabase database, string query, int limit = 6, string? workspace = null)
     {
         var queryTerms = Regex.Matches((query ?? "").ToLowerInvariant(), @"[\p{L}\p{N}]{3,}")
-            .Select(x => x.Value)
+            .Select(x => NormalizeSearchTerm(x.Value))
             .Where(x => !CommonWords.Contains(x))
             .Distinct()
             .Take(16)
@@ -106,18 +132,22 @@ public static class AsterMemoryService
             {
                 var fact = entry.Fact.ToLowerInvariant();
                 var category = entry.Category.ToLowerInvariant();
-                var exactMatches = queryTerms.Count(term => fact.Contains(term, StringComparison.Ordinal));
+                var exactMatches = queryTerms.Count(term => ContainsSearchTerm(fact, term));
                 var relatedMatches = expandedTerms.Count(term =>
                     !queryTerms.Contains(term, StringComparer.Ordinal) &&
-                    (fact.Contains(term, StringComparison.Ordinal) || category.Contains(term, StringComparison.Ordinal)));
-                var categoryMatches = queryTerms.Count(term => category.Contains(term, StringComparison.Ordinal));
+                    (ContainsSearchTerm(fact, term) || ContainsSearchTerm(category, term)));
+                var categoryMatches = queryTerms.Count(term => ContainsSearchTerm(category, term));
                 var ageDays = Math.Max(0, (now - entry.UpdatedUtc.ToUniversalTime()).TotalDays);
                 var recencyBonus = 0.35 * Math.Exp(-ageDays / 180.0);
+                var lastUsedBonus = entry.LastUsedUtc.HasValue
+                    ? 0.20 * Math.Exp(-Math.Max(0, (now - entry.LastUsedUtc.Value.ToUniversalTime()).TotalDays) / 90.0)
+                    : 0;
+                var usageBonus = Math.Min(entry.UseCount, 20) * 0.015;
                 var workspaceBonus = !string.IsNullOrWhiteSpace(workspace) &&
                     string.Equals(entry.SourceWorkspace, workspace, StringComparison.OrdinalIgnoreCase) ? 0.25 : 0;
                 var score = exactMatches * 3.0 + relatedMatches * 1.15 +
                     categoryMatches * 0.8 + entry.Confidence * 0.35 +
-                    recencyBonus + workspaceBonus;
+                    recencyBonus + lastUsedBonus + usageBonus + workspaceBonus;
                 return new { Entry = entry, Score = score, ExactMatches = exactMatches, RelatedMatches = relatedMatches };
             })
             .Where(x => x.ExactMatches > 0 || x.RelatedMatches > 0)
@@ -126,6 +156,18 @@ public static class AsterMemoryService
             .Take(Math.Clamp(limit, 1, 12))
             .Select(x => x.Entry)
             .ToList();
+    }
+
+    private static bool ContainsSearchTerm(string text, string term)
+    {
+        if (term.Contains(' ', StringComparison.Ordinal))
+            return text.Contains(term, StringComparison.Ordinal);
+
+        return Regex.Matches(text, @"[\p{L}\p{N}]{2,}")
+            .Select(match => NormalizeSearchTerm(match.Value))
+            .Any(candidate => candidate == term ||
+                (term.Length >= 4 && candidate.StartsWith(term, StringComparison.Ordinal)) ||
+                (candidate.Length >= 4 && term.StartsWith(candidate, StringComparison.Ordinal)));
     }
 
     private static readonly HashSet<string> CommonWords = new(StringComparer.OrdinalIgnoreCase)
@@ -228,6 +270,7 @@ public static class AsterMemoryService
         Confidence = reader.GetDouble(4),
         CreatedUtc = DateTime.Parse(reader.GetString(5)),
         UpdatedUtc = DateTime.Parse(reader.GetString(6)),
-        UseCount = reader.GetInt32(7)
+        UseCount = reader.GetInt32(7),
+        LastUsedUtc = reader.IsDBNull(8) ? null : DateTime.Parse(reader.GetString(8))
     };
 }
