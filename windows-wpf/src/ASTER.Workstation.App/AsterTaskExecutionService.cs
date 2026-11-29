@@ -169,7 +169,7 @@ public static class AsterTaskExecutionService
             findStep.CommandText = actionStatus is "VERIFIED" or "USER_VERIFIED"
                 ? """
                     SELECT Position FROM AsterTaskSteps
-                    WHERE TaskId = $taskId AND Status = 'AwaitingVerification'
+                    WHERE TaskId = $taskId AND Status IN ('AwaitingVerification', 'Blocked')
                     ORDER BY Position LIMIT 1;
                     """
                 : """
@@ -179,6 +179,15 @@ public static class AsterTaskExecutionService
                     """;
             findStep.Parameters.AddWithValue("$taskId", taskId);
             var positionValue = await findStep.ExecuteScalarAsync(cancellationToken);
+            if (positionValue is null or DBNull && actionStatus is not ("FAILED" or "NOT_EXECUTED"))
+            {
+                findStep.CommandText = """
+                    SELECT Position FROM AsterTaskSteps
+                    WHERE TaskId = $taskId AND Status IN ('AwaitingVerification', 'AwaitingApproval', 'Blocked')
+                    ORDER BY Position LIMIT 1;
+                    """;
+                positionValue = await findStep.ExecuteScalarAsync(cancellationToken);
+            }
             if (positionValue is not null && positionValue is not DBNull)
                 stepPosition = Convert.ToInt32(positionValue);
         }
@@ -222,13 +231,13 @@ public static class AsterTaskExecutionService
                     UPDATE AsterTaskSteps
                     SET Status = 'Completed', Result = $result, UpdatedUtc = $now
                     WHERE TaskId = $taskId AND Position = $stepPosition
-                        AND Status NOT IN ('Completed', 'Skipped', 'Blocked');
+                        AND Status NOT IN ('Completed', 'Skipped');
                     """
                 : """
                     UPDATE AsterTaskSteps
                     SET Status = $stepStatus, Result = $result, UpdatedUtc = $now
                     WHERE TaskId = $taskId AND Position = $stepPosition
-                        AND Status IN ('Pending', 'InProgress');
+                        AND Status IN ('Pending', 'InProgress', 'AwaitingVerification', 'AwaitingApproval', 'Blocked');
                     """;
             updateStep.Parameters.AddWithValue("$taskId", taskId);
             updateStep.Parameters.AddWithValue("$stepPosition", stepPosition.Value);
@@ -657,7 +666,7 @@ public static class AsterTaskExecutionService
                 (SELECT COUNT(*) FROM AsterTaskSteps
                     WHERE TaskId = $taskId AND Status NOT IN ('Completed', 'Skipped')),
                 (SELECT COUNT(*) FROM AsterTaskActions
-                    WHERE TaskId = $taskId AND Status NOT IN ('VERIFIED', 'USER_VERIFIED'));
+                    WHERE TaskId = $taskId AND Status NOT IN ('VERIFIED', 'USER_VERIFIED', 'SUPERSEDED'));
             """;
         check.Parameters.AddWithValue("$taskId", taskId);
         await using var reader = await check.ExecuteReaderAsync(cancellationToken);
