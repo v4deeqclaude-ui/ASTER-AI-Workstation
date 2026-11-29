@@ -68,7 +68,7 @@ public static class AsterAdaptiveLearningService
             ? "Устойчивое предпочтение пользователя: " + char.ToLowerInvariant(instruction[0]) + instruction[1..] + "."
             : "Постоянное правило пользователя: " + char.ToLowerInvariant(instruction[0]) + instruction[1..] + ".";
 
-        return new AsterAdaptiveRuleCandidate(rule, normalized, 0.96);
+        return new AsterAdaptiveRuleCandidate(rule, message.Trim(), 0.96);
     }
 
     private static string ExtractSentence(string message, int markerIndex)
