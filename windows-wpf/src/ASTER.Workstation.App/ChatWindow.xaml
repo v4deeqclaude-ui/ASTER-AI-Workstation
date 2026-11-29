@@ -49,9 +49,20 @@
                                     HorizontalAlignment="Left" MaxWidth="820">
                             <TextBlock Text="{Binding Author}" FontSize="10"
                                        Foreground="#9BBCCB" FontWeight="SemiBold"/>
-                            <TextBlock Text="{Binding Content}" TextWrapping="Wrap"
-                                       FontSize="14" LineHeight="21" Margin="0,3,0,0"
-                                       Foreground="#EAF7FC"/>
+                            <DockPanel LastChildFill="True" Margin="0,3,0,0">
+                                <Button DockPanel.Dock="Right" Content="Копировать"
+                                        Click="CopyMessage_Click" Tag="{Binding}"
+                                        Padding="8,3" Margin="8,0,0,0" FontSize="10"
+                                        Background="#12344B" Foreground="#8DEAFF"
+                                        BorderBrush="#23779D" ToolTip="Скопировать сообщение"/>
+                                <TextBox Text="{Binding Content}" IsReadOnly="True"
+                                         TextWrapping="Wrap" AcceptsReturn="True"
+                                         IsReadOnlyCaretVisible="True" Focusable="True"
+                                         FontSize="14" LineHeight="21" Padding="0"
+                                         Background="Transparent" Foreground="#EAF7FC"
+                                         BorderThickness="0" VerticalScrollBarVisibility="Disabled"
+                                         HorizontalScrollBarVisibility="Disabled"/>
+                            </DockPanel>
                         </StackPanel>
                     </DataTemplate>
                 </ListBox.ItemTemplate>
