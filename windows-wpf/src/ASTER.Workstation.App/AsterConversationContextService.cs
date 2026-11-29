@@ -137,9 +137,10 @@ public static class AsterConversationContextService
         var text = (value ?? "").Trim();
         if (text.Length <= maxLength) return text;
 
-        var headLength = (maxLength * 3) / 4;
-        var tailLength = maxLength - headLength;
-        return text[..headLength] + "\n[…середина длинного сообщения опущена…]\n" +
-            text[^tailLength..];
+        const string marker = "\n[…середина длинного сообщения опущена…]\n";
+        var availableCharacters = Math.Max(0, maxLength - marker.Length);
+        var headLength = (availableCharacters * 3) / 4;
+        var tailLength = availableCharacters - headLength;
+        return text[..headLength] + marker + (tailLength == 0 ? "" : text[^tailLength..]);
     }
 }
