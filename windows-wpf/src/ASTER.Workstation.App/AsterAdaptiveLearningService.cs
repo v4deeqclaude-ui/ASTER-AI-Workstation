@@ -50,6 +50,7 @@ public static class AsterAdaptiveLearningService
 
         var normalized = Regex.Replace(message.Trim(), @"\s+", " ");
         if (normalized.Contains('?') ||
+            Regex.IsMatch(normalized, @"\bне\s+(?:всегда|предпочитаю|предпочитает)\b", RegexOptions.IgnoreCase) ||
             SensitiveMarkers.Any(marker => normalized.Contains(marker, StringComparison.OrdinalIgnoreCase)) ||
             UnsafeInstructionMarkers.Any(marker => normalized.Contains(marker, StringComparison.OrdinalIgnoreCase)))
             return null;
@@ -74,13 +75,23 @@ public static class AsterAdaptiveLearningService
         if (Regex.IsMatch(instruction, @"^(это|так|всё|все|его|её|их|этого|такое|делай так|не делай так|продолжай так|то же самое)\s*[.!]*$", RegexOptions.IgnoreCase))
             return null;
 
-        var isPreference = marker.Contains("предпочита", StringComparison.OrdinalIgnoreCase) ||
-            marker.StartsWith("мне ", StringComparison.OrdinalIgnoreCase) ||
-            marker == "я не люблю";
-
-        var rule = isPreference
-            ? "Устойчивое предпочтение пользователя: " + char.ToLowerInvariant(instruction[0]) + instruction[1..] + "."
-            : "Постоянное правило пользователя: " + char.ToLowerInvariant(instruction[0]) + instruction[1..] + ".";
+        var normalizedInstruction = char.ToLowerInvariant(instruction[0]) + instruction[1..];
+        var rule = marker switch
+        {
+            "мне не нравится" =>
+                "Устойчивое предпочтение пользователя: пользователю не нравится " + normalizedInstruction + ".",
+            "я не люблю" =>
+                "Устойчивое предпочтение пользователя: пользователь не любит " + normalizedInstruction + ".",
+            "мне нравится" =>
+                "Устойчивое предпочтение пользователя: пользователю нравится " + normalizedInstruction + ".",
+            "мне удобнее" =>
+                "Устойчивое предпочтение пользователя: пользователю удобнее " + normalizedInstruction + ".",
+            "мне важно" =>
+                "Устойчивое предпочтение пользователя: пользователю важно " + normalizedInstruction + ".",
+            "я предпочитаю" or "предпочитаю" =>
+                "Устойчивое предпочтение пользователя: пользователь предпочитает " + normalizedInstruction + ".",
+            _ => "Постоянное правило пользователя: " + normalizedInstruction + "."
+        };
 
         return new AsterAdaptiveRuleCandidate(rule, message.Trim(), 0.96);
     }
