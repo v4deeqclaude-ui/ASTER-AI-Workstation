@@ -87,25 +87,81 @@ public static class AsterMemoryService
         return items;
     }
 
-    public static async Task<List<AsterMemoryEntry>> SearchAsync(SqliteDatabase database, string query, int limit = 6)
+    public static async Task<List<AsterMemoryEntry>> SearchAsync(
+        SqliteDatabase database, string query, int limit = 6, string? workspace = null)
     {
-        var terms = Regex.Matches((query ?? "").ToLowerInvariant(), @"[\p{L}\p{N}]{3,}")
-            .Select(x => x.Value).Distinct().Take(12).ToArray();
-        if (terms.Length == 0) return new();
+        var queryTerms = Regex.Matches((query ?? "").ToLowerInvariant(), @"[\p{L}\p{N}]{3,}")
+            .Select(x => x.Value)
+            .Where(x => !CommonWords.Contains(x))
+            .Distinct()
+            .Take(16)
+            .ToArray();
+        if (queryTerms.Length == 0) return new();
+
+        var expandedTerms = ExpandRelatedTerms(queryTerms);
         var all = await GetAllAsync(database);
-        return all.Select(entry => new
+        var now = DateTime.UtcNow;
+
+        return all.Select(entry =>
             {
-                Entry = entry,
-                Score = terms.Sum(term =>
-                    (entry.Fact.Contains(term, StringComparison.OrdinalIgnoreCase) ? 3 : 0) +
-                    (entry.Category.Contains(term, StringComparison.OrdinalIgnoreCase) ? 1 : 0))
+                var fact = entry.Fact.ToLowerInvariant();
+                var category = entry.Category.ToLowerInvariant();
+                var exactMatches = queryTerms.Count(term => fact.Contains(term, StringComparison.Ordinal));
+                var relatedMatches = expandedTerms.Count(term =>
+                    !queryTerms.Contains(term, StringComparer.Ordinal) &&
+                    (fact.Contains(term, StringComparison.Ordinal) || category.Contains(term, StringComparison.Ordinal)));
+                var categoryMatches = queryTerms.Count(term => category.Contains(term, StringComparison.Ordinal));
+                var ageDays = Math.Max(0, (now - entry.UpdatedUtc.ToUniversalTime()).TotalDays);
+                var recencyBonus = 0.35 * Math.Exp(-ageDays / 180.0);
+                var workspaceBonus = !string.IsNullOrWhiteSpace(workspace) &&
+                    string.Equals(entry.SourceWorkspace, workspace, StringComparison.OrdinalIgnoreCase) ? 0.25 : 0;
+                var score = exactMatches * 3.0 + relatedMatches * 1.15 +
+                    categoryMatches * 0.8 + entry.Confidence * 0.35 +
+                    recencyBonus + workspaceBonus;
+                return new { Entry = entry, Score = score, ExactMatches = exactMatches, RelatedMatches = relatedMatches };
             })
-            .Where(x => x.Score > 0)
+            .Where(x => x.ExactMatches > 0 || x.RelatedMatches > 0)
             .OrderByDescending(x => x.Score)
             .ThenByDescending(x => x.Entry.UpdatedUtc)
-            .Take(limit)
+            .Take(Math.Clamp(limit, 1, 12))
             .Select(x => x.Entry)
             .ToList();
+    }
+
+    private static readonly HashSet<string> CommonWords = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "это", "как", "что", "для", "или", "при", "над", "под", "про", "мне",
+        "меня", "могу", "можно", "нужно", "надо", "есть", "был", "была", "были",
+        "будет", "буду", "сделай", "сделать", "пожалуйста", "теперь", "здесь",
+        "там", "этот", "эта", "эти", "того", "тоже", "если", "чтобы", "после"
+    };
+
+    private static readonly string[][] RelatedConcepts =
+    {
+        new[] { "музык", "fl studio", "трек", "аранжиров", "midi", "плагин", "инструмент", "звук" },
+        new[] { "игр", "unity", "darkfantasy", "сцен", "персонаж", "геймплей" },
+        new[] { "код", "программ", "разработ", "скрипт", "сборк", "ошибк", "репозитор" },
+        new[] { "предпочтен", "нрав", "люблю", "выбира", "стиль", "удобн" },
+        new[] { "компьютер", "оборудован", "процессор", "памят", "видеокарт", "желез" },
+        new[] { "проект", "задач", "этап", "план", "работ", "цель" }
+    };
+
+    private static HashSet<string> ExpandRelatedTerms(IEnumerable<string> terms)
+    {
+        var expanded = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var term in terms)
+        {
+            expanded.Add(term);
+            foreach (var group in RelatedConcepts)
+            {
+                if (group.Any(alias => alias.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                                       term.Contains(alias, StringComparison.OrdinalIgnoreCase)))
+                {
+                    foreach (var alias in group) expanded.Add(alias);
+                }
+            }
+        }
+        return expanded;
     }
 
     public static async Task DeleteAsync(SqliteDatabase database, long id)
