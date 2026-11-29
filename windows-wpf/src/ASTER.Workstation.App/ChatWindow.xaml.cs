@@ -400,6 +400,8 @@ public partial class ChatWindow : UserControl
                     }
                     throw new OperationCanceledException("Запуск MCP-серверов отменён пользователем.");
                 }
+                if (activeTaskId is null)
+                    activeTaskId = await AsterTaskExecutionService.StartAsync(_database, _workspaceKey, taskAnalysis.Goal);
                 StatusText.Text = "ASTER подключает MCP-инструменты…";
                 answer = await McpRuntimeService.SendWithToolsAsync(
                     settings.OllamaEndpoint,
