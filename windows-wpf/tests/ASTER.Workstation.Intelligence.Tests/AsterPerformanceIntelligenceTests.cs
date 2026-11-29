@@ -138,6 +138,7 @@ public sealed class AsterPerformanceIntelligenceTests
     [InlineData("Спасибо большое.", false)]
     [InlineData("Да", false)]
     [InlineData("Напомни, что мы решили", true)]
+    [InlineData("Спасибо, напомни, что мы решили", true)]
     public void ShouldSearchMemory_SkipsOnlySimpleSocialReplies(string message, bool expected)
     {
         Assert.Equal(expected, AsterPerformanceIntelligenceService.ShouldSearchMemory(message));
