@@ -1,17 +1,18 @@
-# ASTER Response Self-Review Loop 1.0
+# ASTER Response Self-Review Loop 1.1
 
 ## Purpose
 
-This stage closes the gap between diagnostic response checks and the requested correction behavior. The local response guard can now request one correction pass before the answer is displayed.
+The local response guard checks selected consistency and evidence claims before an answer is displayed. When it finds an issue, it can request one bounded correction pass from the same local Ollama model.
 
 ## Flow
 
 1. ASTER produces its normal answer using the configured local Ollama model.
-2. The deterministic quality guard checks for empty output, selected contradictions, and unsupported certainty wording.
-3. If no findings exist, the original answer is shown without an extra model call.
-4. If findings exist, ASTER sends the prior conversation, the original answer, and a concise correction request to the same local model.
-5. The candidate answer is accepted only when it is non-empty and has fewer deterministic findings than the original.
-6. If correction fails or does not improve the finding count, the original answer is retained and the unresolved finding is logged.
+2. The deterministic guard checks for empty output, selected completion/availability contradictions, and unsupported certainty wording.
+3. Russian `ё/е` variants are normalized so negated verification wording is not mistaken for positive evidence.
+4. If no findings exist, the original answer is shown without an extra model call.
+5. If findings exist, ASTER sends the prior conversation, the original answer, and a concise correction request to the same local model.
+6. A candidate answer is accepted only when it is non-empty and all deterministic findings are cleared.
+7. If correction fails or any finding remains, the original answer is retained and unresolved findings are logged.
 
 ## Safety boundaries
 
@@ -20,8 +21,8 @@ This stage closes the gap between diagnostic response checks and the requested c
 - The self-review is not treated as proof that an external action succeeded.
 - Tool and application approval checks remain unchanged.
 - The correction call uses the existing local Ollama endpoint and model; no cloud service or additional model is introduced.
-- The correction is attempted only when the guard detects a finding, limiting additional compute on the user's i5 / 16 GB system.
+- The correction is attempted only when the guard detects a finding, limiting additional compute on modest hardware.
 
 ## Validation
 
-Unit tests cover improvement selection and the correction prompt's evidence and constraint safeguards. CI validates the full application build and existing intelligence/security suites.
+Deterministic tests cover empty answers, contradictory completion claims, unsupported certainty, positive and negated verification language, correction acceptance, safety constraints, and the no-extra-model-call path for already-clean answers. CI validates the full application build and the intelligence/security suites.
