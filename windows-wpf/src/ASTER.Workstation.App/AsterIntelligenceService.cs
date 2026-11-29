@@ -53,6 +53,7 @@ public static class AsterIntelligenceService
         }
         prompt.AppendLine();
         prompt.AppendLine(AsterTaskPlanner.BuildGuidance(workspaceKey, userMessage, priorUserMessage));
+        prompt.AppendLine(AsterReasoningService.BuildGuidance(workspaceKey, userMessage, priorUserMessage));
         prompt.AppendLine();
         prompt.Append("ТЕКУЩИЙ РАЗДЕЛ: ").Append(workspaceTitle).Append(" (").Append(workspaceKey).AppendLine(").");
 

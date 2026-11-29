@@ -521,4 +521,63 @@ public sealed class AsterTaskPlannerTests
         Assert.Contains("РЕЛЕВАНТНЫЕ ЛОКАЛЬНЫЕ ВОСПОМИНАНИЯ", prompt);
         Assert.Contains("текущем сообщении", prompt);
     }
+
+
+    [Fact]
+    public void Reasoning_ExtractsExplicitConstraintsAndRequiresApprovalForDestructiveActions()
+    {
+        var analysis = AsterReasoningService.Analyze(
+            "CHAT",
+            "Удали старые записи и опубликуй отчёт. Не меняй основную ветку.");
+
+        Assert.True(analysis.RequiresApproval);
+        Assert.True(analysis.RequiresVerification);
+        Assert.Contains(analysis.Constraints, x => x.Contains("Не меняй основную ветку", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public void Reasoning_RecognizesMultiStepTasksAndVerification()
+    {
+        var analysis = AsterReasoningService.Analyze(
+            "CHAT",
+            "Сначала проверь проект, затем исправь ошибки и собери приложение.");
+
+        Assert.True(analysis.RequiresPlan);
+        Assert.True(analysis.RequiresVerification);
+    }
+
+    [Fact]
+    public void Reasoning_RestoresGoalForShortFollowUp()
+    {
+        const string prior = "Создай MIDI-партию, сохрани текущие дорожки и проверь результат.";
+        var analysis = AsterReasoningService.Analyze("MUSIC", "давай", prior);
+
+        Assert.True(analysis.IsFollowUp);
+        Assert.Equal(prior, analysis.Goal);
+        Assert.Contains(analysis.Constraints, x => x.Contains("сохрани текущие дорожки", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public void Reasoning_DoesNotOvercomplicateSimpleExplanations()
+    {
+        var analysis = AsterReasoningService.Analyze("CHAT", "Почему небо голубое?");
+
+        Assert.False(analysis.RequiresPlan);
+        Assert.False(analysis.RequiresVerification);
+        Assert.False(analysis.RequiresApproval);
+        Assert.Empty(analysis.Constraints);
+        Assert.Contains("ответь прямо", AsterReasoningService.BuildGuidance("CHAT", "Почему небо голубое?"));
+    }
+
+    [Fact]
+    public void Reasoning_GuidanceSeparatesFactsAssumptionsAndVerification()
+    {
+        var guidance = AsterReasoningService.BuildGuidance(
+            "CHAT",
+            "Сначала проанализируй проект, затем исправь ошибки и проверь сборку.");
+
+        Assert.Contains("подтверждённые факты от предположений", guidance);
+        Assert.Contains("критерий готовности", guidance);
+        Assert.Contains("наблюдаемый результат", guidance);
+    }
 }
