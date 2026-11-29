@@ -8,11 +8,18 @@ public sealed record AsterReasoningAnalysis(
     bool RequiresPlan,
     bool RequiresVerification,
     bool RequiresApproval,
-    bool IsFollowUp);
+    bool IsFollowUp,
+    string RiskLevel,
+    IReadOnlyList<string> Dependencies,
+    IReadOnlyList<string> MissingInformation,
+    IReadOnlyList<string> Conflicts,
+    IReadOnlyList<string> VerificationChecklist,
+    bool RequiresClarification);
 
 /// <summary>
-/// Builds a compact task contract for the local model: goal, explicit constraints,
-/// dependencies, verification, and approval boundaries.
+/// Builds a compact, deterministic task contract for the local model:
+/// goal, constraints, dependencies, risk, missing information, and verification.
+/// It does not expose private chain-of-thought or execute tools.
 /// </summary>
 public static class AsterReasoningService
 {
@@ -31,6 +38,38 @@ public static class AsterReasoningService
         "купи", "купить", "слий", "слить", "merge", "deploy", "drop table"
     };
 
+    private static readonly string[] NegatedRiskPhrases =
+    {
+        "не удаляй", "не удалять", "не очищай", "не очищать",
+        "не сбрасывай", "не сбрасывать", "не перезаписывай", "не перезаписывать",
+        "не заменяй", "не заменять", "не публикуй", "не публиковать",
+        "не отправляй", "не отправлять", "не оплачивай", "не оплачивать",
+        "не покупай", "не покупать", "не сливай", "не объединяй",
+        "не объединять", "не меняй", "не изменяй"
+    };
+
+    private static readonly string[] ActionMarkers =
+    {
+        "создай", "создать", "сделай", "сделать", "измени", "изменить",
+        "исправь", "исправить", "установи", "установить", "добавь", "добавить",
+        "запусти", "запустить", "подключи", "подключить", "настрой", "настроить",
+        "собери", "собрать", "проверь", "проверить", "реализуй", "реализовать",
+        "напиши", "написать", "перенеси", "перенести", "интегрируй", "интегрировать"
+    };
+
+    private static readonly (string Negative, string Positive, string Label)[] ConflictPairs =
+    {
+        ("не удаляй", "удали", "одновременно запрещено и запрошено удаление"),
+        ("не удаляй", "удалить", "одновременно запрещено и запрошено удаление"),
+        ("не публикуй", "опубликуй", "одновременно запрещена и запрошена публикация"),
+        ("не отправляй", "отправь", "одновременно запрещена и запрошена отправка"),
+        ("не меняй", "измени", "одновременно запрещено и запрошено изменение"),
+        ("не изменяй", "изменить", "одновременно запрещено и запрошено изменение"),
+        ("не объединяй", "объедини", "одновременно запрещено и запрошено объединение"),
+        ("не скачивай", "скачай", "одновременно запрещено и запрошено скачивание"),
+        ("не используй облако", "используй облако", "есть противоречие по использованию облака")
+    };
+
     public static AsterReasoningAnalysis Analyze(
         string workspaceKey,
         string userMessage,
@@ -47,8 +86,22 @@ public static class AsterReasoningService
             taskGuidance.Contains("МНОГОЭТАПНАЯ ЗАДАЧА", StringComparison.Ordinal);
         var requiresVerification = intent.Kind is AsterIntentKind.Create or AsterIntentKind.Modify or
             AsterIntentKind.Execute or AsterIntentKind.Troubleshoot or AsterIntentKind.Compare or AsterIntentKind.Plan;
+
+        var riskText = RemoveNegatedRiskPhrases(goal);
         var requiresApproval = ApprovalMarkers.Any(marker =>
-            goal.Contains(marker, StringComparison.OrdinalIgnoreCase));
+            riskText.Contains(marker, StringComparison.OrdinalIgnoreCase));
+        var hasAction = requiresApproval || ActionMarkers.Any(marker =>
+            goal.Contains(marker, StringComparison.OrdinalIgnoreCase)) ||
+            intent.Kind is AsterIntentKind.Create or AsterIntentKind.Modify or
+                AsterIntentKind.Execute or AsterIntentKind.Troubleshoot;
+        var riskLevel = requiresApproval ? "HIGH" : hasAction ? "MEDIUM" : "LOW";
+
+        var dependencies = ExtractDependencies(goal);
+        var conflicts = DetectConflicts(goal);
+        var missingInformation = DetectMissingInformation(goal, requiresApproval);
+        var verificationChecklist = BuildVerificationChecklist(
+            requiresPlan, requiresVerification, requiresApproval, constraints.Count > 0);
+        var requiresClarification = conflicts.Count > 0 || missingInformation.Count > 0;
 
         return new AsterReasoningAnalysis(
             goal,
@@ -56,7 +109,13 @@ public static class AsterReasoningService
             requiresPlan,
             requiresVerification,
             requiresApproval,
-            isFollowUp);
+            isFollowUp,
+            riskLevel,
+            dependencies,
+            missingInformation,
+            conflicts,
+            verificationChecklist,
+            requiresClarification);
     }
 
     public static string BuildGuidance(
@@ -66,11 +125,13 @@ public static class AsterReasoningService
     {
         var analysis = Analyze(workspaceKey, userMessage, priorUserMessage);
         if (!analysis.RequiresPlan && !analysis.RequiresVerification &&
-            !analysis.RequiresApproval && analysis.Constraints.Count == 0)
+            !analysis.RequiresApproval && !analysis.RequiresClarification &&
+            analysis.Constraints.Count == 0 && analysis.Dependencies.Count == 0)
             return "РАССУЖДЕНИЕ: ответь прямо; не усложняй простую задачу и не придумывай отсутствующие требования.";
 
         var prompt = new System.Text.StringBuilder();
         prompt.AppendLine("КОНТРАКТ РЕШЕНИЯ ЗАДАЧИ:");
+        prompt.AppendLine("УРОВЕНЬ РИСКА: " + analysis.RiskLevel + ".");
         if (analysis.IsFollowUp)
             prompt.AppendLine("Текущая короткая реплика продолжает предыдущую цель; не теряй её требования.");
         if (analysis.Constraints.Count > 0)
@@ -79,15 +140,165 @@ public static class AsterReasoningService
             foreach (var constraint in analysis.Constraints)
                 prompt.Append("• ").AppendLine(constraint);
         }
+        if (analysis.Dependencies.Count > 0)
+        {
+            prompt.AppendLine("ЗАВИСИМОСТИ И ПОРЯДОК:");
+            foreach (var dependency in analysis.Dependencies)
+                prompt.Append("• ").AppendLine(dependency);
+        }
+        if (analysis.Conflicts.Count > 0)
+        {
+            prompt.AppendLine("ОБНАРУЖЕНЫ ПРОТИВОРЕЧИЯ:");
+            foreach (var conflict in analysis.Conflicts)
+                prompt.Append("• ").AppendLine(conflict);
+        }
+        if (analysis.MissingInformation.Count > 0)
+        {
+            prompt.AppendLine("НЕ ХВАТАЕТ ДАННЫХ:");
+            foreach (var missing in analysis.MissingInformation)
+                prompt.Append("• ").AppendLine(missing);
+        }
+        if (analysis.RequiresClarification)
+            prompt.AppendLine("ОСТАНОВИ ВЫПОЛНЕНИЕ: сначала задай один конкретный уточняющий вопрос. Не вызывай инструменты для спорного или неоднозначного действия.");
         if (analysis.RequiresPlan)
             prompt.AppendLine("ПЛАН: разбей цель на этапы, обозначь зависимости, критерий готовности и безопасный следующий шаг.");
         if (analysis.RequiresVerification)
             prompt.AppendLine("ПРОВЕРКА: для каждого действия определи наблюдаемый результат и проверь его доступным способом; не подменяй факт предположением.");
         if (analysis.RequiresApproval)
             prompt.AppendLine("ГРАНИЦА БЕЗОПАСНОСТИ: обнаружено потенциально необратимое или внешнее действие. Не выполняй его без необходимого явного подтверждения пользователя.");
-        prompt.AppendLine("РАССУЖДЕНИЕ: отделяй подтверждённые факты от предположений; если есть блокировка, продолжай независимые безопасные части задачи.");
-        prompt.AppendLine("В ответе показывай краткий план и выводы, но не раскрывай внутреннюю цепочку рассуждений.");
+        if (analysis.VerificationChecklist.Count > 0)
+        {
+            prompt.AppendLine("КОНТРОЛЬНЫЙ СПИСОК:");
+            foreach (var item in analysis.VerificationChecklist)
+                prompt.Append("• ").AppendLine(item);
+        }
+        prompt.AppendLine("РАССУЖДЕНИЕ: отделяй подтверждённые факты от предположений; если есть блокировка, продолжай только независимые безопасные части задачи.");
+        prompt.AppendLine("В ответе показывай краткий план, уточнения и выводы, но не раскрывай внутреннюю цепочку рассуждений.");
         return prompt.ToString().Trim();
+    }
+
+    public static string BuildClarificationResponse(AsterReasoningAnalysis analysis)
+    {
+        var questions = analysis.Conflicts.Concat(analysis.MissingInformation)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Take(4)
+            .ToArray();
+        if (questions.Length == 0)
+            return "Перед выполнением нужно уточнить детали задачи.";
+
+        return "Перед выполнением нужно уточнить:
+" +
+            string.Join("
+", questions.Select((question, index) => $"{index + 1}. {question}"));
+    }
+
+    private static string RemoveNegatedRiskPhrases(string goal)
+    {
+        var result = goal;
+        foreach (var phrase in NegatedRiskPhrases)
+            result = result.Replace(phrase, " ", StringComparison.OrdinalIgnoreCase);
+        return result;
+    }
+
+    private static IReadOnlyList<string> ExtractDependencies(string goal)
+    {
+        if (string.IsNullOrWhiteSpace(goal)) return Array.Empty<string>();
+        var hasFirst = goal.Contains("сначала", StringComparison.OrdinalIgnoreCase);
+        var hasNext = new[] { "затем", "после этого", "потом", "только после" }
+            .Any(marker => goal.Contains(marker, StringComparison.OrdinalIgnoreCase));
+        if (hasFirst && hasNext)
+            return new[] { "Соблюдай заданную последовательность: следующий этап начинай после проверки предыдущего." };
+
+        if (goal.Contains("перед тем как", StringComparison.OrdinalIgnoreCase))
+            return new[] { "Выполни указанное предварительное действие до следующего шага." };
+
+        return Array.Empty<string>();
+    }
+
+    private static IReadOnlyList<string> DetectConflicts(string goal)
+    {
+        if (string.IsNullOrWhiteSpace(goal)) return Array.Empty<string>();
+        var conflicts = new List<string>();
+        foreach (var pair in ConflictPairs)
+        {
+            if (goal.Contains(pair.Negative, StringComparison.OrdinalIgnoreCase) &&
+                goal.Contains(pair.Positive, StringComparison.OrdinalIgnoreCase))
+                conflicts.Add("Противоречие: " + pair.Label + ". Уточни, какое требование имеет приоритет.");
+        }
+        return conflicts.Distinct(StringComparer.OrdinalIgnoreCase).Take(4).ToArray();
+    }
+
+    private static IReadOnlyList<string> DetectMissingInformation(string goal, bool requiresApproval)
+    {
+        if (!requiresApproval || string.IsNullOrWhiteSpace(goal))
+            return Array.Empty<string>();
+
+        var missing = new List<string>();
+        var lower = goal.ToLowerInvariant();
+        var isDelete = new[] { "удали", "удалить", "очисти", "очистить", "сбрось", "сбросить" }
+            .Any(marker => lower.Contains(marker, StringComparison.Ordinal));
+        var hasObject = new[]
+        {
+            "файл", "папк", "запис", "ветк", "репозитор", "проект", "сообщен",
+            "отчёт", "отчет", "платеж", "платёж", "заказ", "пакет", "таблиц",
+            "баз", "элемент", "инструмент", "канал", "дорожк", "сцен", "объект",
+            "документ", "пост", "видео", "строк"
+        }.Any(marker => lower.Contains(marker, StringComparison.Ordinal));
+
+        if (isDelete && !hasObject)
+            missing.Add("Укажи точный объект удаления: файл, папку, запись или другой элемент.");
+
+        var hasVagueDeleteFilter = isDelete &&
+            new[] { "старые", "ненужные", "лишние", "устаревшие", "неиспользуемые" }
+                .Any(marker => lower.Contains(marker, StringComparison.Ordinal));
+        var hasExplicitFilter = new[] { "id ", "до даты", "после даты", "старше ", "младше ", "по условию", "с датой" }
+            .Any(marker => lower.Contains(marker, StringComparison.Ordinal));
+        if (hasVagueDeleteFilter && !hasExplicitFilter)
+            missing.Add("Уточни критерий, по которому определить старые или ненужные элементы.");
+
+        var isPublish = lower.Contains("опубликуй", StringComparison.Ordinal) ||
+            lower.Contains("опубликовать", StringComparison.Ordinal) ||
+            lower.Contains("publish", StringComparison.Ordinal);
+        var hasDestination = new[] { "в github", "на github", "в репозитор", "на сайте", "в канал", "в магазин", "в облако" }
+            .Any(marker => lower.Contains(marker, StringComparison.Ordinal));
+        if (isPublish && !hasDestination)
+            missing.Add("Укажи место или площадку публикации.");
+
+        var isSend = lower.Contains("отправь", StringComparison.Ordinal) ||
+            lower.Contains("отправить", StringComparison.Ordinal);
+        var hasRecipient = new[] { "кому", "получател", "на адрес", "в чат", "в канал", "в telegram", "в discord" }
+            .Any(marker => lower.Contains(marker, StringComparison.Ordinal));
+        if (isSend && !hasRecipient)
+            missing.Add("Укажи получателя или канал отправки.");
+
+        var isPayment = lower.Contains("оплати", StringComparison.Ordinal) ||
+            lower.Contains("оплатить", StringComparison.Ordinal) ||
+            lower.Contains("купи", StringComparison.Ordinal) ||
+            lower.Contains("купить", StringComparison.Ordinal);
+        if (isPayment && !lower.Contains("€", StringComparison.Ordinal) &&
+            !lower.Contains("$", StringComparison.Ordinal) &&
+            !Regex.IsMatch(lower, @"\b\d+(?:[.,]\d{1,2})?\s*(?:eur|usd|руб|рублей)\b"))
+            missing.Add("Укажи допустимую сумму или бюджет; финансовое действие всё равно потребует отдельного подтверждения.");
+
+        return missing.Distinct(StringComparer.OrdinalIgnoreCase).Take(4).ToArray();
+    }
+
+    private static IReadOnlyList<string> BuildVerificationChecklist(
+        bool requiresPlan,
+        bool requiresVerification,
+        bool requiresApproval,
+        bool hasConstraints)
+    {
+        var checklist = new List<string>();
+        if (requiresPlan)
+            checklist.Add("Проверить зависимости и состояние каждого этапа перед переходом дальше.");
+        if (requiresVerification)
+            checklist.Add("Подтвердить наблюдаемый результат действия, а не только успешный ответ инструмента.");
+        if (hasConstraints)
+            checklist.Add("Сверить итог с каждым явным ограничением пользователя.");
+        if (requiresApproval)
+            checklist.Add("Получить явное подтверждение до внешнего, финансового или необратимого действия.");
+        return checklist;
     }
 
     private static IReadOnlyList<string> ExtractConstraints(string goal)
