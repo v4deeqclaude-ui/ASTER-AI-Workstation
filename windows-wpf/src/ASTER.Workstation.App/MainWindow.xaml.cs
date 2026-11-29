@@ -27,7 +27,11 @@ public partial class MainWindow : Window
         _repository = new ProjectRepository(_database);
         ProjectsList.ItemsSource = _projects;
         Loaded += MainWindow_Loaded;
-        Closed += (_, _) => { _ollamaMonitor.StatusChanged -= OllamaMonitor_StatusChanged; _ollamaMonitor.Stop(); };
+        Closed += async (_, _) =>
+        {
+            _ollamaMonitor.StatusChanged -= OllamaMonitor_StatusChanged;
+            await _ollamaMonitor.StopAsync();
+        };
         WorkspaceActivityLog.Write("ASTER", "Главное окно приложения создано.");
     }
 
@@ -38,7 +42,6 @@ public partial class MainWindow : Window
             AppPaths.EnsureCreated();
             _ollamaMonitor.StatusChanged += OllamaMonitor_StatusChanged;
             _ollamaMonitor.Start(AiProviderSettings.Load());
-            await _ollamaMonitor.CheckNowAsync();
             await _repository.InitializeAsync();
             await LoadProjectsAsync();
             _isReady = true;
@@ -65,15 +68,20 @@ public partial class MainWindow : Window
                 OllamaConnectionState.Available => "●  Ollama: работает",
                 OllamaConnectionState.ModelMissing => "●  Модель не найдена",
                 OllamaConnectionState.Checking => "●  Ollama: проверка…",
+                OllamaConnectionState.Starting => "●  Ollama: запускается…",
+                OllamaConnectionState.NotInstalled => "●  Ollama: не установлена",
+                OllamaConnectionState.AutoStartFailed => "●  Ollama: запуск не удался",
                 OllamaConnectionState.Unavailable => "●  Ollama: нет связи",
                 OllamaConnectionState.ApiError => "●  Ollama: ошибка API",
                 OllamaConnectionState.ConfigurationError => "●  Ошибка адреса",
                 _ => "●  Ollama: неизвестно"
             };
             OllamaStatusButton.Foreground = new System.Windows.Media.SolidColorBrush(
-                snapshot.State == OllamaConnectionState.Available
+                snapshot.State == OllamaConnectionState.Unknown
+                    ? System.Windows.Media.Color.FromRgb(155, 166, 178)
+                    : snapshot.State == OllamaConnectionState.Available
                     ? System.Windows.Media.Color.FromRgb(103, 196, 154)
-                    : snapshot.State is OllamaConnectionState.Unavailable or OllamaConnectionState.ApiError or OllamaConnectionState.ModelMissing or OllamaConnectionState.ConfigurationError
+                    : snapshot.State is OllamaConnectionState.Unavailable or OllamaConnectionState.ApiError or OllamaConnectionState.ModelMissing or OllamaConnectionState.ConfigurationError or OllamaConnectionState.NotInstalled or OllamaConnectionState.AutoStartFailed
                         ? System.Windows.Media.Color.FromRgb(239, 117, 117)
                         : System.Windows.Media.Color.FromRgb(232, 199, 106));
             OllamaStatusButton.ToolTip = $"{snapshot.Message}\nАдрес: {snapshot.Endpoint}\nМодель: {snapshot.Model}\nПоследняя успешная проверка: {(snapshot.LastSuccessfulCheck?.ToString("HH:mm:ss") ?? "нет")}";
