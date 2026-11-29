@@ -34,6 +34,7 @@ A single retry is permitted only for transient transport failures on clearly rea
 
 - Task data is stored locally in the existing SQLite database.
 - Tool arguments and raw tool payloads are not copied into the task ledger.
+- Task goals, plan steps, and action summaries are screened for sensitive markers before local persistence; suspicious text is replaced with a neutral redaction note.
 - Database changes are additive and use `CREATE TABLE IF NOT EXISTS`.
 - Existing chat history, memory, Ollama settings, MCP approval, and FL Studio command routing remain in place.
 - No additional model, cloud service, installer, or system-level change is required.
