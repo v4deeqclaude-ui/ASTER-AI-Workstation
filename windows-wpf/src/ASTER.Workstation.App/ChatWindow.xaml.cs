@@ -333,6 +333,16 @@ public partial class ChatWindow : UserControl
                 await AsterMemoryService.MarkUsedAsync(_database, memories.Select(x => x.Id));
 
             var taskAnalysis = AsterReasoningService.Analyze(_workspaceKey, text, priorUserMessageForIntent);
+            if (conversationContext.IsNegativeReply)
+            {
+                const string declinedResponse = "Хорошо. Не буду выполнять предложенное действие. Ничего не изменено.";
+                AddMessage("assistant", declinedResponse);
+                await SaveMessageAsync("assistant", declinedResponse);
+                StatusText.Text = "Предложенное действие отклонено; инструменты не запускались.";
+                WorkspaceActivityLog.Write("REASONING", "Пользователь отклонил последнее предложение; выполнение остановлено.");
+                return;
+            }
+
             if (taskAnalysis.RequiresClarification)
             {
                 var clarification = AsterReasoningService.BuildClarificationResponse(taskAnalysis);
