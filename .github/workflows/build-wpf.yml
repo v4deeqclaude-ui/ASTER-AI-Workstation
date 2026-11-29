@@ -54,6 +54,8 @@ jobs:
         run: dotnet restore windows-wpf/ASTER.Workstation.sln
       - name: Run ASTER Connect security tests
         run: dotnet test services/ASTER.Connect.Tests/ASTER.Connect.Tests.csproj --configuration Release
+      - name: Run ASTER intelligence tests
+        run: dotnet test windows-wpf/tests/ASTER.Workstation.Intelligence.Tests/ASTER.Workstation.Intelligence.Tests.csproj --configuration Release
       - name: Publish ASTER Connect self-contained for Windows x64
         run: dotnet publish services/ASTER.Connect/ASTER.Connect.csproj --configuration Release --runtime win-x64 --self-contained true --output services/ASTER.Connect/artifacts/publish-win-x64
       - name: Publish Windows x64 application
