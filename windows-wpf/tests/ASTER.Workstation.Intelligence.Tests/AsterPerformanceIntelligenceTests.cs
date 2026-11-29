@@ -8,19 +8,17 @@ namespace ASTER.Workstation.Intelligence.Tests;
 public sealed class AsterPerformanceIntelligenceTests
 {
     [Theory]
-    [InlineData("Привет!", false)]
-    [InlineData("Спасибо большое.", false)]
-    [InlineData("Да", false)]
-    [InlineData("Что мы решили по проекту?", true)]
-    [InlineData("Как меня зовут?", true)]
-    [InlineData("Проанализируй сцену Unity", true)]
+    [InlineData("CHAT", "Привет!", false)]
+    [InlineData("CHAT", "Спасибо большое.", false)]
+    [InlineData("CHAT", "Да", false)]
+    [InlineData("CHAT", "Что мы решили по проекту?", true)]
+    [InlineData("CHAT", "Как меня зовут?", true)]
+    [InlineData("UNITY", "Проанализируй сцену Unity", true)]
     public void ShouldUseSemanticMemory_RoutesSimpleAndContextualRequests(
-        string message, bool expected)
+        string workspace, string message, bool expected)
     {
         Assert.Equal(expected, AsterPerformanceIntelligenceService.ShouldUseSemanticMemory(
-            message, "CHAT", isFollowUp: false, hasActiveTask: false) ||
-            (expected && AsterPerformanceIntelligenceService.ShouldUseSemanticMemory(
-                message, "UNITY", isFollowUp: false, hasActiveTask: false)));
+            message, workspace, isFollowUp: false, hasActiveTask: false));
     }
 
     [Fact]
