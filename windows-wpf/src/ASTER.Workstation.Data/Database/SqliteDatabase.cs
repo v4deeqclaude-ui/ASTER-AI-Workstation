@@ -46,7 +46,9 @@ public sealed class SqliteDatabase
                     CreatedUtc TEXT NOT NULL,
                     UpdatedUtc TEXT NOT NULL,
                     LastUsedUtc TEXT NULL,
-                    UseCount INTEGER NOT NULL DEFAULT 0
+                    UseCount INTEGER NOT NULL DEFAULT 0,
+                    EmbeddingJson TEXT NULL,
+                    EmbeddingModel TEXT NULL
                 );
                 CREATE INDEX IF NOT EXISTS IX_AsterMemories_Category ON AsterMemories(Category);
                 CREATE TABLE IF NOT EXISTS AiMessages (
@@ -81,5 +83,26 @@ public sealed class SqliteDatabase
             migrate.CommandText = "ALTER TABLE AiMessages ADD COLUMN Workspace TEXT NOT NULL DEFAULT 'CHAT';";
             await migrate.ExecuteNonQueryAsync(cancellationToken);
         }
+        var memoryColumns = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        await using (var inspectMemories = connection.CreateCommand())
+        {
+            inspectMemories.CommandText = "PRAGMA table_info(AsterMemories);";
+            await using var reader = await inspectMemories.ExecuteReaderAsync(cancellationToken);
+            while (await reader.ReadAsync(cancellationToken))
+                memoryColumns.Add(reader.GetString(1));
+        }
+
+        if (!memoryColumns.Contains("EmbeddingJson") || !memoryColumns.Contains("EmbeddingModel"))
+        {
+            await using var migrateMemories = connection.CreateCommand();
+            var migrations = new List<string>();
+            if (!memoryColumns.Contains("EmbeddingJson"))
+                migrations.Add("ALTER TABLE AsterMemories ADD COLUMN EmbeddingJson TEXT NULL;");
+            if (!memoryColumns.Contains("EmbeddingModel"))
+                migrations.Add("ALTER TABLE AsterMemories ADD COLUMN EmbeddingModel TEXT NULL;");
+            migrateMemories.CommandText = string.Join("\n", migrations);
+            await migrateMemories.ExecuteNonQueryAsync(cancellationToken);
+        }
+
     }
 }
