@@ -51,7 +51,7 @@ public sealed class AsterMemoryIntelligenceTests
             nowUtc: now);
 
         var selected = Assert.Single(results);
-        Assert.Equal(1, selected.Id);
+        Assert.Equal(1L, selected.Id);
         Assert.True(selected.RelevanceScore >= 1.8);
         Assert.Contains("совпадение по словам", selected.MatchReason);
     }
@@ -105,7 +105,7 @@ public sealed class AsterMemoryIntelligenceTests
             memories, "Проекты", new[] { 1f, 0f }, "nomic-embed-text",
             workspace: "MUSIC");
 
-        Assert.Equal(20, duplicate);
+        Assert.Equal(20L, duplicate);
     }
 
     [Fact]
@@ -156,7 +156,7 @@ public sealed class AsterMemoryIntelligenceTests
             existing);
 
         var accepted = Assert.Single(correction);
-        Assert.Equal(12, accepted.ReplacesId);
+        Assert.Equal(12L, accepted.ReplacesId);
 
         var ordinaryResponse = """
             {"facts":[{"category":"Предпочтения","fact":"Пользователь предпочитает FL Studio.","evidence":"Я предпочитаю FL Studio","confidence":0.92,"replaces_id":12}]}
