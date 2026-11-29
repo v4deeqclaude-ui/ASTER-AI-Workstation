@@ -38,7 +38,13 @@ public static class AsterResponseQualityGuard
     public static bool IsImproved(string? original, string? candidate)
     {
         if (string.IsNullOrWhiteSpace(candidate)) return false;
-        return Analyze(candidate).Count < Analyze(original).Count;
+
+        var originalFindings = Analyze(original);
+        if (originalFindings.Count == 0) return false;
+
+        // A correction is accepted only when every deterministic warning is cleared.
+        // Merely reducing the count could hide one old issue while introducing another.
+        return Analyze(candidate).Count == 0;
     }
 
     public static string BuildCorrectionRequest(IReadOnlyList<string> findings) =>
@@ -70,7 +76,7 @@ public static class AsterResponseQualityGuard
             return findings;
         }
 
-        var normalized = Regex.Replace(answer.ToLowerInvariant(), @"\s+", " ");
+        var normalized = Regex.Replace(answer.ToLowerInvariant().Replace('ё', 'е'), @"\s+", " ");
         foreach (var item in Contradictions)
         {
             var hasNegative = item.Negative.Any(x => normalized.Contains(x, StringComparison.Ordinal));
@@ -82,10 +88,20 @@ public static class AsterResponseQualityGuard
                 findings.Add($"Возможное противоречие в утверждениях о состоянии: {item.Name}.");
         }
 
+        var verificationScanText = normalized
+            .Replace("не проверено", " ", StringComparison.Ordinal)
+            .Replace("не проверял", " ", StringComparison.Ordinal)
+            .Replace("не подтверждено", " ", StringComparison.Ordinal)
+            .Replace("не подтвержден", " ", StringComparison.Ordinal)
+            .Replace("не подтверждалось", " ", StringComparison.Ordinal);
+        var hasPositiveVerification = Regex.IsMatch(
+            verificationScanText,
+            @"\b(?:проверено|проверен|проверена|проверены|проверил|проверили|прошла проверку|прошли проверку|проверка пройдена|тесты пройдены|подтверждено|подтверждаю|подтвердили|есть подтверждение)\b",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
         if (UnsupportedCertainty.Any(x => normalized.Contains(x, StringComparison.Ordinal)) &&
-            !normalized.Contains("провер", StringComparison.Ordinal) &&
-            !normalized.Contains("подтверж", StringComparison.Ordinal))
-            findings.Add("Категоричное утверждение не сопровождается словами о проверке или подтверждении.");
+            !hasPositiveVerification)
+            findings.Add("Категоричное утверждение не сопровождается положительным свидетельством проверки или подтверждения.");
 
         if (normalized.Contains("выполнено и проверено", StringComparison.Ordinal) &&
             (normalized.Contains("не подтвержден", StringComparison.Ordinal) ||
