@@ -211,7 +211,7 @@ public static class AsterTaskExecutionService
         await using var command = connection.CreateCommand();
         command.CommandText = """
             UPDATE AsterTaskRuns
-            SET Status = CASE WHEN Status = 'AwaitingApproval' THEN Status ELSE 'Failed' END,
+            SET Status = CASE WHEN Status IN ('AwaitingApproval', 'Blocked') THEN Status ELSE 'Failed' END,
                 UpdatedUtc = $now
             WHERE Id = $taskId;
             """;
