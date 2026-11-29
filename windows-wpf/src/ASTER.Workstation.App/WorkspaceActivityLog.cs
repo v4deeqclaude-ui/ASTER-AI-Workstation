@@ -1,3 +1,4 @@
+using System.IO;
 using System.Collections.Concurrent;
 using System.Text.RegularExpressions;
 using ASTER.Workstation.Core.Services;
@@ -36,12 +37,12 @@ public static class WorkspaceActivityLog
                 {
                     for (var index = 3; index >= 1; index--)
                     {
-                        var source = index == 1 ? LogFile : $"{LogFile}.{index - 1}";
+                        var sourcePath = index == 1 ? LogFile : $"{LogFile}.{index - 1}";
                         var destination = $"{LogFile}.{index}";
-                        if (File.Exists(source))
+                        if (File.Exists(sourcePath))
                         {
                             if (index == 3 && File.Exists(destination)) File.Delete(destination);
-                            File.Move(source, destination, overwrite: true);
+                            File.Move(sourcePath, destination, overwrite: true);
                         }
                     }
                 }
