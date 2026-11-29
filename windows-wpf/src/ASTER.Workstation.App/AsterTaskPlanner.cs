@@ -24,9 +24,9 @@ public static class AsterTaskPlanner
     public static string BuildGuidance(string workspaceKey, string userMessage, string? priorUserMessage = null)
     {
         var message = (userMessage ?? "").Trim();
-        var isShortFollowUp = AsterIntentAnalyzer.IsShortFollowUp(message);
-        var planningMessage = isShortFollowUp && !string.IsNullOrWhiteSpace(priorUserMessage)
-            ? priorUserMessage.Trim()
+        var isShortFollowUp = AsterIntentAnalyzer.IsContextualFollowUp(message, priorUserMessage);
+        var planningMessage = isShortFollowUp
+            ? priorUserMessage!.Trim() + "\nУточнение пользователя: " + message
             : message;
         if (message.Length == 0) return "ЗАПРОС: пользователь пока не предоставил текстовую задачу.";
 

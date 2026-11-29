@@ -88,10 +88,24 @@ public static class AsterIntentAnalyzer
             normalized.StartsWith(marker + " ", StringComparison.OrdinalIgnoreCase));
     }
 
+    public static bool IsCompactReply(string? message)
+    {
+        var value = (message ?? "").Trim();
+        if (value.Length is 0 or > 200 || value.Contains('?') || value.Contains('？'))
+            return false;
+
+        var wordCount = Regex.Matches(value, @"[\p{L}\p{N}]{2,}").Count;
+        return wordCount is >= 1 and <= 10;
+    }
+
+    public static bool IsContextualFollowUp(string? message, string? priorUserMessage) =>
+        !string.IsNullOrWhiteSpace(priorUserMessage) &&
+        (IsShortFollowUp(message) || IsCompactReply(message));
+
     public static AsterIntentAnalysis Analyze(string? message, string? priorUserMessage = null)
     {
         var current = (message ?? "").Trim();
-        var isFollowUp = IsShortFollowUp(current);
+        var isFollowUp = IsContextualFollowUp(current, priorUserMessage);
         var hasPrior = isFollowUp && !string.IsNullOrWhiteSpace(priorUserMessage);
         var effective = hasPrior ? priorUserMessage!.Trim() : current;
         var lower = effective.ToLowerInvariant();
