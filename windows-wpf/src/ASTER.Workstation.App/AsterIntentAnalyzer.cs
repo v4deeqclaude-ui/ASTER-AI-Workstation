@@ -88,12 +88,26 @@ public static class AsterIntentAnalyzer
             normalized.StartsWith(marker + " ", StringComparison.OrdinalIgnoreCase));
     }
 
+    public static bool IsCompactReply(string? message)
+    {
+        var value = (message ?? "").Trim();
+        return value.Length is > 0 and <= 200 &&
+            !value.Contains('?') && !value.Contains('？') &&
+            Regex.Matches(value, @"[\p{L}\p{N}]{2,}").Count <= 10;
+    }
+
+    public static bool IsContextualFollowUp(string? message, string? priorUserMessage) =>
+        !string.IsNullOrWhiteSpace(priorUserMessage) &&
+        (IsShortFollowUp(message) || IsCompactReply(message));
+
     public static AsterIntentAnalysis Analyze(string? message, string? priorUserMessage = null)
     {
         var current = (message ?? "").Trim();
-        var isFollowUp = IsShortFollowUp(current);
+        var isFollowUp = IsContextualFollowUp(current, priorUserMessage);
         var hasPrior = isFollowUp && !string.IsNullOrWhiteSpace(priorUserMessage);
-        var effective = hasPrior ? priorUserMessage!.Trim() : current;
+        var effective = hasPrior
+            ? priorUserMessage!.Trim() + "\nУточнение пользователя: " + current
+            : current;
         var lower = effective.ToLowerInvariant();
 
         bool HasAny(IEnumerable<string> markers) =>
