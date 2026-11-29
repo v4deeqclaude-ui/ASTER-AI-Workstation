@@ -533,6 +533,7 @@ public partial class ChatWindow : UserControl
                             "Подтверждение MCP-действия",
                             MessageBoxButton.YesNo,
                             MessageBoxImage.Warning) == MessageBoxResult.Yes).Task,
+                    cancellationToken: cancellationToken,
                     onActionEvent: async actionEvent =>
                     {
                         if (activeTaskId is null)
