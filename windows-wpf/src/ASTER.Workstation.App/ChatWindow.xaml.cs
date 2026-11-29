@@ -85,7 +85,7 @@ public partial class ChatWindow : UserControl
         WorkspaceActivityLog.Write("CHAT", $"Загружена история раздела «{_sectionTitle}»: {loadedCount} сообщений.");
         try
         {
-            var latestTask = await AsterTaskExecutionService.GetLatestAsync(_database, _workspaceKey);
+            var latestTask = await AsterTaskExecutionService.GetLatestActiveAsync(_database, _workspaceKey);
             TaskProgressText.Text = latestTask is null ? "" : AsterTaskExecutionService.FormatProgress(latestTask);
         }
         catch (Exception taskError)
@@ -320,9 +320,10 @@ public partial class ChatWindow : UserControl
                 .Take(12)
                 .ToList();
 
+            var activeTaskContext = await AsterTaskExecutionService.BuildResumeContextAsync(_database, _workspaceKey);
             var intelligencePrompt = AsterIntelligenceService.BuildSystemPrompt(
                 _workspaceKey, _sectionTitle, _systemPrompt, memories, text, priorUserMessageForIntent,
-                conversationContext.PriorAssistantContext, conversationContext.IsNegativeReply);
+                conversationContext.PriorAssistantContext, conversationContext.IsNegativeReply, activeTaskContext);
             if (!string.IsNullOrWhiteSpace(_additionalWorkspaceContext))
                 intelligencePrompt += "\n\n" + _additionalWorkspaceContext;
             var skillContext = AsterSkillRuntime.BuildContext(memoryQuery, _workspaceKey);
