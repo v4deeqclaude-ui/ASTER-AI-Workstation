@@ -364,6 +364,12 @@ public partial class ChatWindow : UserControl
                         _workspaceKey, text, settings.OllamaEmbeddingModel);
                     if (curatedCount > 0)
                         WorkspaceActivityLog.Write("MEMORY", $"Умный отбор сохранил или обновил фактов: {curatedCount}.");
+
+                    var learnedRules = await AsterAdaptiveLearningService.LearnFromMessageAsync(
+                        _database, settings.OllamaEndpoint, settings.OllamaEmbeddingModel,
+                        _workspaceKey, text);
+                    if (learnedRules > 0)
+                        WorkspaceActivityLog.Write("ADAPTIVE_LEARNING", $"Сохранено устойчивых правил пользователя: {learnedRules}.");
                 }
                 catch (Exception curatorError)
                 {
