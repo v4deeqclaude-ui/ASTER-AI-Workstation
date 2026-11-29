@@ -13,7 +13,8 @@ public static class AsterIntelligenceService
         string workspaceTitle,
         string? workspaceInstructions,
         IReadOnlyList<AsterMemoryEntry> memories,
-        string userMessage)
+        string userMessage,
+        string? priorUserMessage = null)
     {
         var prompt = new StringBuilder();
 
@@ -31,8 +32,17 @@ public static class AsterIntelligenceService
         prompt.AppendLine("8. Используй память только когда она действительно относится к текущей задаче. Новое прямое указание пользователя важнее старой записи.");
         prompt.AppendLine("9. Не раскрывай внутренние рассуждения. Давай краткое объяснение решения и полезный результат.");
         prompt.AppendLine("10. Если не уверен — честно скажи об ограничении и предложи безопасный следующий шаг.");
+        prompt.AppendLine("11. Короткие ответы вроде «да», «давай», «продолжай», «сделай» обычно относятся к предыдущей задаче. Не начинай новую тему и не проси повторить её: восстанови ближайшую незавершённую просьбу из истории.");
+        prompt.AppendLine("12. Если пользователь уточняет или меняет только одну часть задачи, сохрани остальные ранее согласованные требования.");
+        if (!string.IsNullOrWhiteSpace(priorUserMessage))
+        {
+            prompt.AppendLine();
+            prompt.AppendLine("ПОСЛЕДНЯЯ СОДЕРЖАТЕЛЬНАЯ ПРОСЬБА ПЕРЕД ТЕКУЩИМ СООБЩЕНИЕМ:");
+            prompt.AppendLine(priorUserMessage.Trim());
+            prompt.AppendLine("Используй её как контекст, если текущее сообщение является продолжением. Текущее прямое указание всегда главнее.");
+        }
         prompt.AppendLine();
-        prompt.AppendLine(AsterTaskPlanner.BuildGuidance(workspaceKey, userMessage));
+        prompt.AppendLine(AsterTaskPlanner.BuildGuidance(workspaceKey, userMessage, priorUserMessage));
         prompt.AppendLine();
         prompt.Append("ТЕКУЩИЙ РАЗДЕЛ: ").Append(workspaceTitle).Append(" (").Append(workspaceKey).AppendLine(").");
 
