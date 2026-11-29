@@ -168,7 +168,8 @@ public static class AsterAdaptiveLearningService
         if (candidate is null)
             return 0;
 
-        var existing = await AsterMemoryService.GetAllAsync(database);
+        var existing = await AsterMemoryService.GetByCategoryAsync(
+            database, "Адаптивные правила", limit: 100);
         var duplicate = existing.Any(item =>
             string.Equals(item.Status, "active", StringComparison.OrdinalIgnoreCase) &&
             string.Equals(item.Category, "Адаптивные правила", StringComparison.OrdinalIgnoreCase) &&
