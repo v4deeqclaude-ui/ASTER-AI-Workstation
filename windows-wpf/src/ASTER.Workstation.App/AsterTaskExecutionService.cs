@@ -317,6 +317,62 @@ public static class AsterTaskExecutionService
             DateTime.TryParse(reader.GetString(3), out var updated) ? updated : DateTime.MinValue);
     }
 
+    public static bool IsExplicitResumeRequest(string? message)
+    {
+        var normalized = Regex.Replace((message ?? "").ToLowerInvariant(), @"[^\p{L}\p{N}\s]", " ");
+        normalized = Regex.Replace(normalized, @"\s+", " ").Trim();
+        var markers = new[]
+        {
+            "продолжай", "продолжи", "продолжить", "продолжим",
+            "возобнови", "возобновить", "да продолжай", "да продолжим",
+            "continue", "resume"
+        };
+        return markers.Any(marker => normalized == marker ||
+            normalized.StartsWith(marker + " ", StringComparison.Ordinal));
+    }
+
+    public static bool IsSameTaskGoal(string existingGoal, string candidateGoal)
+    {
+        var existing = NormalizeGoal(existingGoal);
+        var candidate = NormalizeGoal(candidateGoal);
+        if (existing.Length == 0 || candidate.Length == 0) return false;
+        if (existing == candidate || existing.Contains(candidate, StringComparison.Ordinal) ||
+            candidate.Contains(existing, StringComparison.Ordinal)) return true;
+
+        var existingTokens = existing.Split(' ', StringSplitOptions.RemoveEmptyEntries).ToHashSet(StringComparer.Ordinal);
+        var candidateTokens = candidate.Split(' ', StringSplitOptions.RemoveEmptyEntries).ToHashSet(StringComparer.Ordinal);
+        var smallerCount = Math.Min(existingTokens.Count, candidateTokens.Count);
+        if (smallerCount == 0) return false;
+        var overlap = existingTokens.Intersect(candidateTokens, StringComparer.Ordinal).Count();
+        return overlap / (double)smallerCount >= 0.7;
+    }
+
+    public static async Task ResumeTaskAsync(
+        SqliteDatabase database,
+        long taskId,
+        CancellationToken cancellationToken = default)
+    {
+        await using var connection = database.CreateConnection();
+        await connection.OpenAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            UPDATE AsterTaskRuns
+            SET Status = CASE WHEN Status = 'AwaitingApproval'
+                THEN 'AwaitingApproval' ELSE 'InProgress' END,
+                UpdatedUtc = $now
+            WHERE Id = $taskId AND Status NOT IN ('Completed', 'Cancelled');
+            """;
+        command.Parameters.AddWithValue("$taskId", taskId);
+        command.Parameters.AddWithValue("$now", DateTime.UtcNow.ToString("O"));
+        await command.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    private static string NormalizeGoal(string? value)
+    {
+        var normalized = Regex.Replace((value ?? "").ToLowerInvariant(), @"[^\p{L}\p{N}\s]", " ");
+        return Regex.Replace(normalized, @"\s+", " ").Trim();
+    }
+
     public static async Task<AsterTaskSnapshot?> GetLatestActiveAsync(
         SqliteDatabase database,
         string workspace,
