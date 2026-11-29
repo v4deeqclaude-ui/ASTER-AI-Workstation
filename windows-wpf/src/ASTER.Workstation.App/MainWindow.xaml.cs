@@ -18,6 +18,7 @@ public partial class MainWindow : Window
     private readonly FolderScanner _folderScanner = new();
     private readonly ObservableCollection<ProjectEntry> _projects = new();
     private bool _isReady;
+    private readonly OllamaConnectionMonitor _ollamaMonitor = OllamaConnectionMonitor.Shared;
 
     public MainWindow()
     {
@@ -26,6 +27,7 @@ public partial class MainWindow : Window
         _repository = new ProjectRepository(_database);
         ProjectsList.ItemsSource = _projects;
         Loaded += MainWindow_Loaded;
+        Closed += (_, _) => { _ollamaMonitor.StatusChanged -= OllamaMonitor_StatusChanged; _ollamaMonitor.Stop(); };
         WorkspaceActivityLog.Write("ASTER", "Главное окно приложения создано.");
     }
 
@@ -34,6 +36,9 @@ public partial class MainWindow : Window
         try
         {
             AppPaths.EnsureCreated();
+            _ollamaMonitor.StatusChanged += OllamaMonitor_StatusChanged;
+            _ollamaMonitor.Start(AiProviderSettings.Load());
+            await _ollamaMonitor.CheckNowAsync();
             await _repository.InitializeAsync();
             await LoadProjectsAsync();
             _isReady = true;
@@ -49,6 +54,36 @@ public partial class MainWindow : Window
             SetStatus("Ошибка инициализации базы данных.");
             WorkspaceActivityLog.Write("ERROR", "Ошибка инициализации базы данных: " + ex.Message);
         }
+    }
+
+    private void OllamaMonitor_StatusChanged(OllamaConnectionSnapshot snapshot)
+    {
+        Dispatcher.BeginInvoke(() =>
+        {
+            OllamaStatusButton.Content = snapshot.State switch
+            {
+                OllamaConnectionState.Available => "●  Ollama: работает",
+                OllamaConnectionState.ModelMissing => "●  Модель не найдена",
+                OllamaConnectionState.Checking => "●  Ollama: проверка…",
+                OllamaConnectionState.Unavailable => "●  Ollama: нет связи",
+                OllamaConnectionState.ApiError => "●  Ollama: ошибка API",
+                OllamaConnectionState.ConfigurationError => "●  Ошибка адреса",
+                _ => "●  Ollama: неизвестно"
+            };
+            OllamaStatusButton.Foreground = new System.Windows.Media.SolidColorBrush(
+                snapshot.State == OllamaConnectionState.Available
+                    ? System.Windows.Media.Color.FromRgb(103, 196, 154)
+                    : snapshot.State is OllamaConnectionState.Unavailable or OllamaConnectionState.ApiError or OllamaConnectionState.ModelMissing or OllamaConnectionState.ConfigurationError
+                        ? System.Windows.Media.Color.FromRgb(239, 117, 117)
+                        : System.Windows.Media.Color.FromRgb(232, 199, 106));
+            OllamaStatusButton.ToolTip = $"{snapshot.Message}\nАдрес: {snapshot.Endpoint}\nМодель: {snapshot.Model}\nПоследняя успешная проверка: {(snapshot.LastSuccessfulCheck?.ToString("HH:mm:ss") ?? "нет")}";
+        });
+    }
+
+    private void OllamaStatus_Click(object sender, RoutedEventArgs e)
+    {
+        var window = new SettingsWindow { Owner = this };
+        window.ShowDialog();
     }
 
     private async Task LoadProjectsAsync()
