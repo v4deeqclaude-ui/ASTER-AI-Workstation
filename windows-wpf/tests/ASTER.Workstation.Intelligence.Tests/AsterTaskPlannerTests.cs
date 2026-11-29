@@ -185,6 +185,62 @@ public sealed class AsterTaskPlannerTests
     }
 
     [Fact]
+    public void SemanticMemoryRanking_FindsMeaningWithoutSharedKeywords()
+    {
+        var now = DateTime.UtcNow;
+        var memories = new[]
+        {
+            new AsterMemoryEntry
+            {
+                Id = 7, Category = "Инструменты", Fact = "Работаю с FL Studio и создаю MIDI-партии",
+                SourceWorkspace = "MUSIC", Confidence = 0.9, CreatedUtc = now,
+                UpdatedUtc = now, EmbeddingModel = "nomic-embed-text",
+                EmbeddingJson = System.Text.Json.JsonSerializer.Serialize(new[] { 0.98f, 0.20f, 0.05f })
+            }
+        };
+
+        var ranked = AsterMemoryService.RankMemories(
+            memories, "какая у меня любимая среда?", 6, "CHAT", now,
+            new[] { 1.0f, 0.18f, 0.02f }, "nomic-embed-text");
+
+        Assert.Single(ranked);
+        Assert.Equal(7, ranked[0].Id);
+    }
+
+    [Fact]
+    public void SemanticMemoryRanking_IgnoresVectorsFromDifferentModels()
+    {
+        var now = DateTime.UtcNow;
+        var memories = new[]
+        {
+            new AsterMemoryEntry
+            {
+                Id = 8, Category = "Инструменты", Fact = "Работаю с FL Studio и MIDI",
+                SourceWorkspace = "MUSIC", Confidence = 0.9, CreatedUtc = now,
+                UpdatedUtc = now, EmbeddingModel = "another-model",
+                EmbeddingJson = System.Text.Json.JsonSerializer.Serialize(new[] { 1.0f, 0.0f })
+            }
+        };
+
+        var ranked = AsterMemoryService.RankMemories(
+            memories, "какая у меня любимая среда?", 6, "CHAT", now,
+            new[] { 1.0f, 0.0f }, "nomic-embed-text");
+
+        Assert.Empty(ranked);
+    }
+
+    [Fact]
+    public void SemanticMemory_CosineSimilarityHandlesDimensionsAndZeroVectors()
+    {
+        Assert.Equal(1.0, AsterMemoryService.CosineSimilarity(
+            new[] { 1.0f, 0.0f }, new[] { 2.0f, 0.0f }), 5);
+        Assert.Equal(0.0, AsterMemoryService.CosineSimilarity(
+            new[] { 1.0f, 0.0f }, new[] { 1.0f }), 5);
+        Assert.Equal(0.0, AsterMemoryService.CosineSimilarity(
+            new[] { 0.0f, 0.0f }, new[] { 1.0f, 0.0f }), 5);
+    }
+
+    [Fact]
     public void FollowUpWithoutPriorContext_RemainsDirect()
     {
         var guidance = AsterTaskPlanner.BuildGuidance("CHAT", "давай");
