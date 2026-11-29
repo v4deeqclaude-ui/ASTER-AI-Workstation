@@ -26,7 +26,7 @@ public static class AsterTaskPlanner
         var message = (userMessage ?? "").Trim();
         var isShortFollowUp = AsterIntentAnalyzer.IsContextualFollowUp(message, priorUserMessage);
         var planningMessage = isShortFollowUp
-            ? priorUserMessage!.Trim() + "\\nУточнение пользователя: " + message
+            ? priorUserMessage!.Trim() + "\nУточнение пользователя: " + message
             : message;
         if (message.Length == 0) return "ЗАПРОС: пользователь пока не предоставил текстовую задачу.";
 
