@@ -53,7 +53,9 @@ public static class AsterReasoningService
         "не оплатить", "не купить", "не установи", "не устанавливай",
         "не устанавливать", "не разверни", "не развернуть",
         "не меняй", "не изменяй", "do not delete", "don't delete",
-        "do not publish", "don't publish", "do not send", "don't send"
+        "do not publish", "don't publish", "do not send", "don't send",
+        "do not install", "don't install", "do not merge", "don't merge",
+        "do not deploy", "don't deploy", "do not reset", "do not clear", "do not truncate"
     };
 
     private static readonly string[] ActionMarkers =
