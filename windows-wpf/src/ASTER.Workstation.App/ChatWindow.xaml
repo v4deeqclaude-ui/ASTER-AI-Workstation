@@ -46,12 +46,31 @@
                 <ListBox.ItemTemplate>
                     <DataTemplate>
                         <StackPanel Margin="0,10,0,10"
-                                    HorizontalAlignment="Left" MaxWidth="820">
-                            <TextBlock Text="{Binding Author}" FontSize="10"
-                                       Foreground="#9BBCCB" FontWeight="SemiBold"/>
-                            <TextBlock Text="{Binding Content}" TextWrapping="Wrap"
-                                       FontSize="14" LineHeight="21" Margin="0,3,0,0"
-                                       Foreground="#EAF7FC"/>
+                                    HorizontalAlignment="Left" MaxWidth="900">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="{Binding Author}" FontSize="10"
+                                           Foreground="#9BBCCB" FontWeight="SemiBold"
+                                           VerticalAlignment="Center"/>
+                                <Button Grid.Column="1" Content="Копировать"
+                                        Padding="8,3" Margin="8,0,0,0"
+                                        FontSize="10" Cursor="Hand"
+                                        Background="#102A3E" Foreground="#8DEAFF"
+                                        BorderBrush="#24516A" BorderThickness="1"
+                                        Tag="{Binding Content}" Click="CopyMessage_Click"
+                                        ToolTip="Скопировать всё сообщение"/>
+                            </Grid>
+                            <TextBox Text="{Binding Content}" IsReadOnly="True"
+                                     TextWrapping="Wrap" AcceptsReturn="True"
+                                     IsReadOnlyCaretVisible="True" Focusable="True"
+                                     FontSize="14" LineHeight="21" Margin="0,3,0,0"
+                                     Foreground="#EAF7FC" Background="Transparent"
+                                     BorderThickness="0" Padding="0"
+                                     HorizontalScrollBarVisibility="Disabled"
+                                     VerticalScrollBarVisibility="Disabled"/>
                         </StackPanel>
                     </DataTemplate>
                 </ListBox.ItemTemplate>
