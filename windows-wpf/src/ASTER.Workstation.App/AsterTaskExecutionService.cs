@@ -178,15 +178,25 @@ public static class AsterTaskExecutionService
         await using (var updateStep = connection.CreateCommand())
         {
             updateStep.Transaction = transaction;
-            updateStep.CommandText = """
-                UPDATE AsterTaskSteps
-                SET Status = $stepStatus, Result = $result, UpdatedUtc = $now
-                WHERE Id = (
-                    SELECT Id FROM AsterTaskSteps
-                    WHERE TaskId = $taskId AND Status NOT IN ('Completed', 'Skipped', 'Blocked')
-                    ORDER BY Position LIMIT 1
-                );
-                """;
+            updateStep.CommandText = actionStatus is "VERIFIED" or "USER_VERIFIED"
+                ? """
+                    UPDATE AsterTaskSteps
+                    SET Status = 'Completed', Result = $result, UpdatedUtc = $now
+                    WHERE Id = (
+                        SELECT Id FROM AsterTaskSteps
+                        WHERE TaskId = $taskId AND Status = 'AwaitingVerification'
+                        ORDER BY Position LIMIT 1
+                    );
+                    """
+                : """
+                    UPDATE AsterTaskSteps
+                    SET Status = $stepStatus, Result = $result, UpdatedUtc = $now
+                    WHERE Id = (
+                        SELECT Id FROM AsterTaskSteps
+                        WHERE TaskId = $taskId AND Status IN ('Pending', 'InProgress')
+                        ORDER BY Position LIMIT 1
+                    );
+                    """;
             updateStep.Parameters.AddWithValue("$taskId", taskId);
             updateStep.Parameters.AddWithValue("$stepStatus", stepStatus);
             updateStep.Parameters.AddWithValue("$result", SanitizeStoredText(action.Summary, 500));
