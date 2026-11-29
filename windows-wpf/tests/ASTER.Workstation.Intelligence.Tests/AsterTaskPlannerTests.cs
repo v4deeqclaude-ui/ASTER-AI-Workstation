@@ -39,6 +39,40 @@ public sealed class AsterTaskPlannerTests
     }
 
     [Fact]
+    public void ResponseQualityGuard_FindsContradictoryCompletionClaims()
+    {
+        var findings = AsterResponseQualityGuard.Analyze("Задача выполнено, но не удалось выполнить проверку.");
+        Assert.Contains(findings, x => x.Contains("противоречие", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public void ResponseQualityGuard_FindsUnsubstantiatedCertainty()
+    {
+        var findings = AsterResponseQualityGuard.Analyze("Гарантирую, что всё исправлено.");
+        Assert.Contains(findings, x => x.Contains("Категоричное", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ResponseQualityGuard_DoesNotFlagNeutralInformationalAnswer()
+    {
+        Assert.Empty(AsterResponseQualityGuard.Analyze("Чтобы открыть настройки, нажми кнопку с шестерёнкой."));
+    }
+
+    [Fact]
+    public void ResponseQualityGuard_HandlesEmptyAnswer()
+    {
+        Assert.NotEmpty(AsterResponseQualityGuard.Analyze(" "));
+    }
+
+    [Fact]
+    public void ResponseQualityGuard_ProvidesSelfReviewChecklist()
+    {
+        var guidance = AsterResponseQualityGuard.BuildSelfReviewGuidance();
+        Assert.Contains("противоречат", guidance);
+        Assert.Contains("реальными результатами инструментов", guidance);
+    }
+
+    [Fact]
     public void ShortContinueMessage_InheritsPreviousMultiStepTask()
     {
         var guidance = AsterTaskPlanner.BuildGuidance(
