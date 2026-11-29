@@ -235,9 +235,9 @@ public partial class ChatWindow : UserControl
         try
         {
             var history = await ReadRecentMessagesAsync(24);
-            var memories = await AsterMemoryService.SearchAsync(_database, text, 6);
+            var memories = await AsterMemoryService.SearchAsync(_database, text, 6, _workspaceKey);
             var intelligencePrompt = AsterIntelligenceService.BuildSystemPrompt(
-                _workspaceKey, _sectionTitle, _systemPrompt, memories);
+                _workspaceKey, _sectionTitle, _systemPrompt, memories, text);
             history.Insert(0, ("system", intelligencePrompt));
             if (memories.Count > 0)
                 await AsterMemoryService.MarkUsedAsync(_database, memories.Select(x => x.Id));
