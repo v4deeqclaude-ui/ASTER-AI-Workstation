@@ -175,11 +175,7 @@ internal static class McpRuntimeService
             .Select(x => x.Content)
             .ToList();
         var request = userMessages.LastOrDefault() ?? "";
-        var requestWordCount = System.Text.RegularExpressions.Regex.Matches(request, @"[\p{L}\p{N}]{2,}").Count;
-        var isShortFollowUp = requestWordCount <= 4 &&
-            new[] { "да", "давай", "продолжай", "продолжим", "сделай", "делай", "так", "верно", "хорошо", "ок", "ещё", "дальше" }
-                .Any(marker => request.Equals(marker, StringComparison.OrdinalIgnoreCase) ||
-                    request.StartsWith(marker + " ", StringComparison.OrdinalIgnoreCase));
+        var isShortFollowUp = AsterIntentAnalyzer.IsShortFollowUp(request);
         if (isShortFollowUp && userMessages.Count > 1)
         {
             var priorRequest = userMessages.Take(userMessages.Count - 1)
