@@ -241,7 +241,7 @@ public partial class ChatWindow : UserControl
                 .ToList();
             var priorUserMessage = userTurns.Count > 1
                 ? userTurns.Take(userTurns.Count - 1)
-                    .LastOrDefault(x => Regex.Matches(x, @"[\\p{L}\\p{N}]{2,}").Count >= 4)
+                    .LastOrDefault(x => Regex.Matches(x, @"[\p{L}\p{N}]{2,}").Count >= 4)
                 : null;
             // Put the latest request first so the memory search budget prioritizes the current intent,
             // while still retaining earlier turns for short follow-ups such as "continue" or "do it".
