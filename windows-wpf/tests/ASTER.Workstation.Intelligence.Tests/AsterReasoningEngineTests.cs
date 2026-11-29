@@ -13,7 +13,7 @@ public sealed class AsterReasoningEngineTests
         Assert.Equal("HIGH", analysis.RiskLevel);
         Assert.True(analysis.RequiresApproval);
         Assert.True(analysis.RequiresClarification);
-        Assert.Contains(analysis.MissingInformation, item => item.Contains("критерий", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(analysis.MissingInformation, item => item.Contains("критери", StringComparison.OrdinalIgnoreCase));
     }
 
     [Fact]
@@ -53,7 +53,7 @@ public sealed class AsterReasoningEngineTests
 
         Assert.True(analysis.RequiresApproval);
         Assert.True(analysis.RequiresClarification);
-        Assert.Contains(analysis.MissingInformation, item => item.Contains("площадку публикации", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(analysis.MissingInformation, item => item.Contains("опубликовать материал", StringComparison.OrdinalIgnoreCase));
     }
 
     [Fact]
@@ -63,7 +63,7 @@ public sealed class AsterReasoningEngineTests
 
         Assert.True(analysis.RequiresApproval);
         Assert.True(analysis.RequiresClarification);
-        Assert.Contains(analysis.MissingInformation, item => item.Contains("получателя", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(analysis.MissingInformation, item => item.Contains("какой канал отправить", StringComparison.OrdinalIgnoreCase));
     }
 
     [Fact]
@@ -95,7 +95,7 @@ public sealed class AsterReasoningEngineTests
 
         Assert.True(analysis.RequiresApproval);
         Assert.True(analysis.RequiresClarification);
-        Assert.Contains(analysis.MissingInformation, item => item.Contains("целевую среду", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(analysis.MissingInformation, item => item.Contains("какую среду", StringComparison.OrdinalIgnoreCase));
     }
 
     [Fact]
