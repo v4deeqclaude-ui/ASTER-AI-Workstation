@@ -36,8 +36,10 @@ public static class OllamaAutoStarter
                          IPAddress.TryParse(host, out var address) && IPAddress.IsLoopback(address);
         if (!isLoopback) return false;
 
-        port = uri.Port;
-        return port is >= 1024 and <= 65535;
+        var parsedPort = uri.Port;
+        if (parsedPort is < 1024 or > 65535) return false;
+        port = parsedPort;
+        return true;
     }
 
     public static Task<OllamaAutoStartResult> TryStartAsync(string endpoint, CancellationToken cancellationToken = default)
