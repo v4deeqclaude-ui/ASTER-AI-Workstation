@@ -51,6 +51,27 @@ public sealed class AsterTaskPlannerTests
     }
 
     [Fact]
+    public void IntentAnalyzer_DetectsTroubleshootingAndComparison()
+    {
+        Assert.Equal(AsterIntentKind.Troubleshoot, AsterIntentAnalyzer.Analyze("FL Studio не отвечает, помоги найти ошибку").Kind);
+        Assert.Equal(AsterIntentKind.Compare, AsterIntentAnalyzer.Analyze("Сравни два варианта и скажи, что лучше").Kind);
+    }
+
+    [Fact]
+    public void IntentAnalyzer_PreservesPriorIntentForShortFollowUp()
+    {
+        var result = AsterIntentAnalyzer.Analyze("давай", "Исправь ошибку запуска приложения.");
+        Assert.Equal(AsterIntentKind.Troubleshoot, result.Kind);
+        Assert.True(result.IsFollowUp);
+    }
+
+    [Fact]
+    public void IntentAnalyzer_DoesNotTreatLongMessageAsFollowUp()
+    {
+        Assert.False(AsterIntentAnalyzer.IsShortFollowUp("давай создадим совершенно новый проект"));
+    }
+
+    [Fact]
     public void FollowUpWithoutPriorContext_RemainsDirect()
     {
         var guidance = AsterTaskPlanner.BuildGuidance("CHAT", "давай");
