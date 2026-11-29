@@ -277,17 +277,11 @@ public partial class ChatWindow : UserControl
         try
         {
             var history = await ReadRecentMessagesAsync(24);
-            var userTurns = history
-                .Where(x => string.Equals(x.Role, "user", StringComparison.OrdinalIgnoreCase))
-                .Select(x => x.Content)
-                .ToList();
-            var priorUserMessage = userTurns.Count > 1
-                ? userTurns.Take(userTurns.Count - 1)
-                    .LastOrDefault(x => Regex.Matches(x, @"[\p{L}\p{N}]{2,}").Count >= 4)
-                : null;
-            // Put the latest request first so the memory search budget prioritizes the current intent,
-            // while still retaining earlier turns for short follow-ups such as "continue" or "do it".
-            var memoryQuery = string.Join(" ", userTurns.TakeLast(4).Reverse());
+            var conversationContext = AsterConversationContextService.Analyze(history, text);
+            var priorUserMessage = conversationContext.PriorUserMessage;
+            var priorUserMessageForIntent = conversationContext.IsNegativeReply ? null : priorUserMessage;
+            var memoryQuery = conversationContext.MemoryQuery;
+            history = AsterConversationContextService.SelectRecentHistory(history);
             float[]? queryEmbedding = null;
             try
             {
@@ -327,7 +321,8 @@ public partial class ChatWindow : UserControl
                 .ToList();
 
             var intelligencePrompt = AsterIntelligenceService.BuildSystemPrompt(
-                _workspaceKey, _sectionTitle, _systemPrompt, memories, text, priorUserMessage);
+                _workspaceKey, _sectionTitle, _systemPrompt, memories, text, priorUserMessageForIntent,
+                conversationContext.PriorAssistantContext, conversationContext.IsNegativeReply);
             if (!string.IsNullOrWhiteSpace(_additionalWorkspaceContext))
                 intelligencePrompt += "\n\n" + _additionalWorkspaceContext;
             var skillContext = AsterSkillRuntime.BuildContext(memoryQuery, _workspaceKey);
@@ -337,7 +332,7 @@ public partial class ChatWindow : UserControl
             if (memories.Count > 0)
                 await AsterMemoryService.MarkUsedAsync(_database, memories.Select(x => x.Id));
 
-            var taskAnalysis = AsterReasoningService.Analyze(_workspaceKey, text, priorUserMessage);
+            var taskAnalysis = AsterReasoningService.Analyze(_workspaceKey, text, priorUserMessageForIntent);
             if (taskAnalysis.RequiresPlan || taskAnalysis.RequiresVerification || taskAnalysis.RequiresApproval)
             {
                 try
