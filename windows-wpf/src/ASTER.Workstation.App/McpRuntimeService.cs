@@ -90,7 +90,7 @@ internal static class McpRuntimeService
                 var match = tools.FirstOrDefault(x => string.Equals(x.Tool["name"]?.GetValue<string>(), name, StringComparison.Ordinal));
                 if (match.Server is null)
                 {
-                    messages.Add(new JsonObject { ["role"] = "tool", ["tool_name"] = name, ["content"] = "Ошибка: неизвестный инструмент." });
+                     messages.Add(new JsonObject { ["role"] = "tool", ["tool_name"] = name, ["content"] = "[ASTER_TOOL_STATUS: UNVERIFIED] Ошибка: неизвестный инструмент." });
                     continue;
                 }
 
@@ -98,7 +98,7 @@ internal static class McpRuntimeService
                 var argsText = arguments.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
                 if (!await approveToolCall(display, argsText))
                 {
-                    messages.Add(new JsonObject { ["role"] = "tool", ["tool_name"] = name, ["content"] = "Пользователь отклонил выполнение инструмента." });
+                    messages.Add(new JsonObject { ["role"] = "tool", ["tool_name"] = name, ["content"] = "[ASTER_TOOL_STATUS: NOT_EXECUTED] Пользователь отклонил выполнение инструмента. Действие не выполнялось." });
                     continue;
                 }
 
@@ -113,7 +113,7 @@ internal static class McpRuntimeService
                 }
                 catch (Exception ex)
                 {
-                    messages.Add(new JsonObject { ["role"] = "tool", ["tool_name"] = name, ["content"] = "Ошибка MCP: " + ex.Message });
+                    messages.Add(new JsonObject { ["role"] = "tool", ["tool_name"] = name, ["content"] = "[ASTER_TOOL_STATUS: FAILED] Ошибка MCP: " + ex.Message });
                 }
             }
         }
@@ -265,25 +265,24 @@ internal static class McpRuntimeService
 
     private static string FormatToolResult(JsonObject result)
     {
-        if (result["isError"]?.GetValue<bool>() == true)
-            return "Инструмент сообщил об ошибке: " + result.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
-
+        var isError = result["isError"]?.GetValue<bool>() == true;
         var content = result["content"] as JsonArray;
-        if (content is { Count: > 0 })
-        {
-            var textParts = content.OfType<JsonObject>()
-                .Where(x => string.Equals(x["type"]?.GetValue<string>(), "text", StringComparison.OrdinalIgnoreCase))
-                .Select(x => x["text"]?.GetValue<string>())
-                .Where(x => !string.IsNullOrWhiteSpace(x))
-                .ToArray();
-            if (textParts.Length > 0)
-                return string.Join(Environment.NewLine, textParts) +
-                    (result["structuredContent"] is JsonNode structured
-                        ? Environment.NewLine + "Структурированные данные: " + structured.ToJsonString()
-                        : "");
-        }
+        var textParts = content?.OfType<JsonObject>()
+            .Where(x => string.Equals(x["type"]?.GetValue<string>(), "text", StringComparison.OrdinalIgnoreCase))
+            .Select(x => x["text"]?.GetValue<string>())
+            .Where(x => !string.IsNullOrWhiteSpace(x))
+            .ToArray() ?? Array.Empty<string>();
+        var hasPayload = textParts.Length > 0 || result["structuredContent"] is not null;
+        var status = AsterActionVerification.Classify(isError, hasPayload);
+        var details = textParts.Length > 0
+            ? string.Join(Environment.NewLine, textParts)
+            : result["structuredContent"]?.ToJsonString()
+                ?? result.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
 
-        return result.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
+        if (result["structuredContent"] is JsonNode structured && textParts.Length > 0)
+            details += Environment.NewLine + "Структурированные данные: " + structured.ToJsonString();
+
+        return AsterActionVerification.FormatForModel(status, details);
     }
 
     private sealed class McpHttpSessionPool : IAsyncDisposable
