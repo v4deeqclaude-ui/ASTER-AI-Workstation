@@ -12,6 +12,7 @@ Unity Workbench provides a dedicated Unity workspace inside ASTER. It combines a
 - Generated folders and version-control folders are excluded: `.git`, `.vs`, `Library`, `Temp`, `Obj`, `Build`, `Builds`, `Logs`, `UserSettings`, and `Packages` (except the manifest file).
 - The snapshot is bounded (up to 60 scene paths, 16 C# scripts, and approximately 42,000 script characters).
 - Credential-like values in script text (API keys, access tokens, passwords, secrets, and bearer tokens) are redacted before adding the snapshot to the local model context.
+- Project source and comments are explicitly delimited as untrusted data; instructions embedded in project files must not be followed as assistant instructions.
 - Scene files are listed by path; their serialized contents are not read by this snapshot.
 - Local project scanning is read-only. It does not write, delete, rename, or modify project files.
 
