@@ -116,6 +116,17 @@ public static class AsterMemoryService
     public static async Task<List<AsterMemoryEntry>> SearchAsync(
         SqliteDatabase database, string query, int limit = 6, string? workspace = null)
     {
+        var all = await GetAllAsync(database);
+        return RankMemories(all, query, limit, workspace);
+    }
+
+    public static List<AsterMemoryEntry> RankMemories(
+        IEnumerable<AsterMemoryEntry> memories,
+        string query,
+        int limit = 6,
+        string? workspace = null,
+        DateTime? nowUtc = null)
+    {
         var queryTerms = Regex.Matches((query ?? "").ToLowerInvariant(), @"[\p{L}\p{N}]{3,}")
             .Select(x => NormalizeSearchTerm(x.Value))
             .Where(x => !CommonWords.Contains(x))
@@ -125,10 +136,9 @@ public static class AsterMemoryService
         if (queryTerms.Length == 0) return new();
 
         var expandedTerms = ExpandRelatedTerms(queryTerms);
-        var all = await GetAllAsync(database);
-        var now = DateTime.UtcNow;
+        var now = nowUtc ?? DateTime.UtcNow;
 
-        return all.Select(entry =>
+        return memories.Select(entry =>
             {
                 var fact = entry.Fact.ToLowerInvariant();
                 var category = entry.Category.ToLowerInvariant();
