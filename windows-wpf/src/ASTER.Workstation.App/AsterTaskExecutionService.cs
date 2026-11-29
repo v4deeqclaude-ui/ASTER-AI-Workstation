@@ -674,6 +674,87 @@ public static class AsterTaskExecutionService
         return true;
     }
 
+    public static bool IsExplicitCompletionConfirmation(string? message)
+    {
+        var normalized = Regex.Replace((message ?? "").ToLowerInvariant(), @"[^\p{L}\p{N}\s]", " ");
+        normalized = Regex.Replace(normalized, @"\s+", " ").Trim();
+        var confirmations = new[]
+        {
+            "задача выполнена", "задача завершена", "подтверждаю выполнение",
+            "подтверждаю что задача выполнена", "подтверждаю что все выполнено",
+            "все этапы выполнены", "все этапы проверены",
+            "confirm task completion", "task completed", "all steps verified"
+        };
+        return confirmations.Any(item => normalized == item ||
+            normalized.StartsWith(item + " ", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// Records explicit user confirmation as verification, but refuses to close a task
+    /// that still contains failed, blocked, or approval-pending actions.
+    /// </summary>
+    public static async Task<bool> ConfirmCompletionByUserAsync(
+        SqliteDatabase database,
+        long taskId,
+        string confirmationSummary,
+        CancellationToken cancellationToken = default)
+    {
+        await using var connection = database.CreateConnection();
+        await connection.OpenAsync(cancellationToken);
+
+        await using (var check = connection.CreateCommand())
+        {
+            check.CommandText = """
+                SELECT
+                    (SELECT Status FROM AsterTaskRuns WHERE Id = $taskId),
+                    (SELECT COUNT(*) FROM AsterTaskActions
+                        WHERE TaskId = $taskId AND Status IN ('FAILED', 'NOT_EXECUTED')),
+                    (SELECT COUNT(*) FROM AsterTaskSteps
+                        WHERE TaskId = $taskId AND Status IN ('Blocked', 'AwaitingApproval'));
+                """;
+            check.Parameters.AddWithValue("$taskId", taskId);
+            await using var reader = await check.ExecuteReaderAsync(cancellationToken);
+            if (!await reader.ReadAsync(cancellationToken)) return false;
+            var status = reader.IsDBNull(0) ? "" : reader.GetString(0);
+            if (status is "Blocked" or "AwaitingApproval" or "Cancelled" ||
+                reader.GetInt32(1) > 0 || reader.GetInt32(2) > 0)
+                return false;
+        }
+
+        using (var transaction = connection.BeginTransaction())
+        {
+            await using (var actions = connection.CreateCommand())
+            {
+                actions.Transaction = transaction;
+                actions.CommandText = """
+                    UPDATE AsterTaskActions
+                    SET Status = 'USER_VERIFIED', Summary = $summary
+                    WHERE TaskId = $taskId AND Status IN ('RESPONSE_RECEIVED', 'UNVERIFIED');
+                    """;
+                actions.Parameters.AddWithValue("$taskId", taskId);
+                actions.Parameters.AddWithValue("$summary", SanitizeStoredText(confirmationSummary, 500));
+                await actions.ExecuteNonQueryAsync(cancellationToken);
+            }
+
+            await using (var steps = connection.CreateCommand())
+            {
+                steps.Transaction = transaction;
+                steps.CommandText = """
+                    UPDATE AsterTaskSteps
+                    SET Status = 'Completed', Result = $summary, UpdatedUtc = $now
+                    WHERE TaskId = $taskId AND Status IN ('Pending', 'InProgress', 'AwaitingVerification');
+                    """;
+                steps.Parameters.AddWithValue("$taskId", taskId);
+                steps.Parameters.AddWithValue("$summary", SanitizeStoredText(confirmationSummary, 500));
+                steps.Parameters.AddWithValue("$now", DateTime.UtcNow.ToString("O"));
+                await steps.ExecuteNonQueryAsync(cancellationToken);
+            }
+            transaction.Commit();
+        }
+
+        return await TryCompleteTaskAsync(database, taskId, cancellationToken);
+    }
+
     public static bool IsSafeToRetryReadOnlyTool(string toolName)
     {
         var tokens = (toolName ?? "").Split(new[] { '_', '-', '.', ' ' }, StringSplitOptions.RemoveEmptyEntries);
