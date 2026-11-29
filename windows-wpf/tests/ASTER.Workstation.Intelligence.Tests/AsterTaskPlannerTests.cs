@@ -638,4 +638,17 @@ public sealed class AsterTaskPlannerTests
         Assert.Contains("этапов: 3", progress);
         Assert.Contains("действий инструментов: 2", progress);
     }
+
+
+    [Fact]
+    public void TaskEngine_RedactsSensitiveTaskTextBeforePersistence()
+    {
+        Assert.Equal(
+            "[Текст скрыт: возможные чувствительные данные]",
+            AsterTaskExecutionService.SanitizeStoredText("Установи API key: sk-example-secret"));
+
+        Assert.Equal(
+            "Проверь сборку проекта",
+            AsterTaskExecutionService.SanitizeStoredText("Проверь сборку проекта"));
+    }
 }
