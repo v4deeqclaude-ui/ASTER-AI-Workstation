@@ -81,4 +81,54 @@ public sealed class AsterPerformanceIntelligenceTests
             if (File.Exists(databasePath + "-shm")) File.Delete(databasePath + "-shm");
         }
     }
+
+    [Fact]
+    public async Task InitializeAsync_AddsSearchIndexesAfterLegacyMemoryColumnsAreMigrated()
+    {
+        var databasePath = Path.Combine(Path.GetTempPath(), $"aster-memory-legacy-{Guid.NewGuid():N}.db");
+        try
+        {
+            await using (var connection = new SqliteConnection($"Data Source={databasePath};Pooling=False"))
+            {
+                await connection.OpenAsync();
+                await using var command = connection.CreateCommand();
+                command.CommandText = """
+                    CREATE TABLE AsterMemories (
+                        Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        Category TEXT NOT NULL,
+                        Fact TEXT NOT NULL,
+                        NormalizedFact TEXT NOT NULL UNIQUE,
+                        SourceWorkspace TEXT NOT NULL DEFAULT 'CHAT',
+                        Confidence REAL NOT NULL DEFAULT 0.75,
+                        CreatedUtc TEXT NOT NULL,
+                        UpdatedUtc TEXT NOT NULL,
+                        LastUsedUtc TEXT NULL,
+                        UseCount INTEGER NOT NULL DEFAULT 0
+                    );
+                    INSERT INTO AsterMemories
+                        (Category, Fact, NormalizedFact, CreatedUtc, UpdatedUtc)
+                    VALUES
+                        ('Проекты', 'Legacy memory row', 'legacy memory row',
+                         '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z');
+                    """;
+                await command.ExecuteNonQueryAsync();
+            }
+
+            var database = new SqliteDatabase(databasePath, pooling: false);
+            await database.InitializeAsync();
+
+            var active = await AsterMemoryService.GetActiveAsync(database);
+            var entry = Assert.Single(active);
+            Assert.Equal("Legacy memory row", entry.Fact);
+            Assert.Equal("active", entry.Status);
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            if (File.Exists(databasePath)) File.Delete(databasePath);
+            if (File.Exists(databasePath + "-wal")) File.Delete(databasePath + "-wal");
+            if (File.Exists(databasePath + "-shm")) File.Delete(databasePath + "-shm");
+        }
+    }
+
 }
