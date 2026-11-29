@@ -5,7 +5,7 @@ using Microsoft.Data.Sqlite;
 
 namespace ASTER.Workstation.App;
 
-public sealed record AsterTaskActionEvent(string ToolName, string Status, string Summary);
+public sealed record AsterTaskActionEvent(string ToolName, string Status, string Summary, long Id = 0);
 
 public sealed record AsterTaskSnapshot(
     long Id,
@@ -364,7 +364,7 @@ public static class AsterTaskExecutionService
         await using (var actionCommand = connection.CreateCommand())
         {
             actionCommand.CommandText = """
-                SELECT ToolName, Status, Summary
+                SELECT Id, ToolName, Status, Summary
                 FROM AsterTaskActions WHERE TaskId = $taskId
                 ORDER BY Id DESC LIMIT 8;
                 """;
@@ -372,9 +372,10 @@ public static class AsterTaskExecutionService
             await using var reader = await actionCommand.ExecuteReaderAsync(cancellationToken);
             while (await reader.ReadAsync(cancellationToken))
                 actions.Add(new AsterTaskActionEvent(
-                    Limit(reader.GetString(0), 160),
-                    Limit(reader.GetString(1), 40),
-                    SanitizeStoredText(reader.GetString(2), 500)));
+                    Limit(reader.GetString(1), 160),
+                    Limit(reader.GetString(2), 40),
+                    SanitizeStoredText(reader.GetString(3), 500),
+                    reader.GetInt64(0)));
         }
         actions.Reverse();
         return new AsterTaskResumeSnapshot(task, steps, actions);
@@ -479,6 +480,58 @@ public static class AsterTaskExecutionService
         if (status.Equals("Completed", StringComparison.OrdinalIgnoreCase) ||
             status.Equals("Skipped", StringComparison.OrdinalIgnoreCase))
             await TryCompleteTaskAsync(database, taskId, cancellationToken);
+    }
+
+    /// <summary>
+    /// Marks a specific tool action as verified only after an independent read-only check
+    /// or explicit user confirmation has established the result.
+    /// </summary>
+    public static async Task VerifyActionAsync(
+        SqliteDatabase database,
+        long taskId,
+        long actionId,
+        string verificationSummary,
+        CancellationToken cancellationToken = default)
+    {
+        await using var connection = database.CreateConnection();
+        await connection.OpenAsync(cancellationToken);
+        using var transaction = connection.BeginTransaction();
+        await using (var verify = connection.CreateCommand())
+        {
+            verify.Transaction = transaction;
+            verify.CommandText = """
+                UPDATE AsterTaskActions
+                SET Status = 'USER_VERIFIED', Summary = $summary
+                WHERE Id = $actionId AND TaskId = $taskId
+                    AND Status IN ('RESPONSE_RECEIVED', 'UNVERIFIED');
+                """;
+            verify.Parameters.AddWithValue("$taskId", taskId);
+            verify.Parameters.AddWithValue("$actionId", actionId);
+            verify.Parameters.AddWithValue("$summary", SanitizeStoredText(verificationSummary, 500));
+            var changed = await verify.ExecuteNonQueryAsync(cancellationToken);
+            if (changed == 0)
+                throw new InvalidOperationException("Действие не найдено или его нельзя подтвердить в текущем статусе.");
+        }
+
+        await using (var step = connection.CreateCommand())
+        {
+            step.Transaction = transaction;
+            step.CommandText = """
+                UPDATE AsterTaskSteps
+                SET Status = 'Completed', Result = $summary, UpdatedUtc = $now
+                WHERE Id = (
+                    SELECT Id FROM AsterTaskSteps
+                    WHERE TaskId = $taskId AND Status = 'AwaitingVerification'
+                    ORDER BY Position LIMIT 1
+                );
+                """;
+            step.Parameters.AddWithValue("$taskId", taskId);
+            step.Parameters.AddWithValue("$summary", SanitizeStoredText(verificationSummary, 500));
+            step.Parameters.AddWithValue("$now", DateTime.UtcNow.ToString("O"));
+            await step.ExecuteNonQueryAsync(cancellationToken);
+        }
+        transaction.Commit();
+        await TryCompleteTaskAsync(database, taskId, cancellationToken);
     }
 
     public static async Task<bool> TryCompleteTaskAsync(
