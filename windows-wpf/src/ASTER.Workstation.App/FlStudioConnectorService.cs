@@ -122,6 +122,27 @@ public sealed class FlStudioConnectorService
         return destination;
     }
 
+    public string SendBridgeCommand(string action, object? parameters = null)
+    {
+        if (!File.Exists(GetBridgeScriptPath()))
+            throw new InvalidOperationException("Скрипт ASTER Bridge не установлен. Сначала установи его в музыкальной мастерской.");
+
+        var directory = Path.GetDirectoryName(GetBridgeScriptPath())
+            ?? throw new InvalidOperationException("Не удалось определить папку ASTER Bridge.");
+        Directory.CreateDirectory(directory);
+        var commandPath = Path.Combine(directory, "aster_command.json");
+        var temporaryPath = commandPath + ".tmp";
+        var payload = System.Text.Json.JsonSerializer.Serialize(new
+        {
+            id = Guid.NewGuid().ToString("N"),
+            action,
+            parameters
+        });
+        File.WriteAllText(temporaryPath, payload, new UTF8Encoding(false));
+        File.Move(temporaryPath, commandPath, overwrite: true);
+        return commandPath;
+    }
+
     public Process? Launch(FlStudioInstallation installation)
     {
         if (!File.Exists(installation.ExecutablePath))
@@ -174,14 +195,104 @@ public sealed class FlStudioConnectorService
 
     private const string BridgeScript = """
 # name=ASTER AI Music Bridge
-# ASTER first-stage integration script.
-# After installing this file, select "ASTER AI Music Bridge (user)"
-# in FL Studio: Options > MIDI settings > Controller type.
+# ASTER command bridge for FL Studio MIDI scripting.
+# Select "ASTER AI Music Bridge (user)" in MIDI Settings > Controller type.
+
+import os
+import json
+import time
+import mixer
+import transport
+import channels
+import patterns
+import arrangement
+import ui
+
+_BRIDGE_DIR = os.path.dirname(os.path.abspath(__file__))
+_COMMAND_FILE = os.path.join(_BRIDGE_DIR, "aster_command.json")
+_RESULT_FILE = os.path.join(_BRIDGE_DIR, "aster_result.json")
+_LAST_POLL = 0.0
+
+def _write_result(command_id, ok, message):
+    try:
+        temporary = _RESULT_FILE + ".tmp"
+        with open(temporary, "w") as result_file:
+            json.dump({"id": command_id, "ok": bool(ok), "message": str(message)}, result_file)
+        os.replace(temporary, _RESULT_FILE)
+    except:
+        pass
+
+def _process_command():
+    global _LAST_POLL
+    now = time.time()
+    if now - _LAST_POLL < 0.20:
+        return
+    _LAST_POLL = now
+
+    if not os.path.isfile(_COMMAND_FILE):
+        return
+
+    command_id = ""
+    try:
+        with open(_COMMAND_FILE, "r") as command_file:
+            command = json.load(command_file)
+        os.remove(_COMMAND_FILE)
+        command_id = str(command.get("id", ""))
+        action = str(command.get("action", ""))
+        params = command.get("parameters") or {}
+
+        if action == "play":
+            transport.start()
+            message = "Воспроизведение запущено."
+        elif action == "stop":
+            transport.stop()
+            message = "Воспроизведение остановлено."
+        elif action == "set_tempo":
+            tempo = float(params.get("tempo", 120))
+            if tempo < 20 or tempo > 300:
+                raise ValueError("Темп должен быть от 20 до 300 BPM.")
+            mixer.setCurrentTempo(tempo)
+            message = "Темп установлен: " + str(tempo) + " BPM."
+        elif action == "open_plugin_picker":
+            ui.showPicker(0, 0)
+            message = "Открыт выбор инструментов. Выбери плагин в FL Studio."
+        elif action == "add_steps":
+            channel_index = channels.selectedChannel(1)
+            if channel_index < 0:
+                raise ValueError("Сначала выбери канал в Channel Rack.")
+            steps = params.get("steps", [0, 4, 8, 12])
+            if not isinstance(steps, list) or len(steps) > 64:
+                raise ValueError("Некорректный список шагов.")
+            added = 0
+            for step in steps:
+                step_index = int(step)
+                if step_index < 0 or step_index > 63:
+                    raise ValueError("Номер шага должен быть от 0 до 63.")
+                channels.setGridBit(channel_index, step_index, 1)
+                added += 1
+            message = "Добавлено шагов в выбранный канал: " + str(added) + "."
+        elif action == "add_marker":
+            marker_name = str(params.get("name", "ASTER marker"))[:64]
+            tick = int(params.get("tick", 0))
+            if tick < 0:
+                raise ValueError("Позиция маркера не может быть отрицательной.")
+            arrangement.addAutoTimeMarker(tick, marker_name)
+            message = "Маркер аранжировки добавлен: " + marker_name
+        else:
+            raise ValueError("Команда ASTER не поддерживается: " + action)
+
+        _write_result(command_id, True, message)
+    except Exception as error:
+        _write_result(command_id, False, str(error))
 
 def OnInit():
-    print("ASTER FL Studio Bridge: init ok")
+    print("ASTER FL Studio Bridge: connected")
+    _write_result("bridge", True, "ASTER Bridge подключён.")
 
 def OnDeInit():
     print("ASTER FL Studio Bridge: stopped")
+
+def OnIdle():
+    _process_command()
 """;
 }
