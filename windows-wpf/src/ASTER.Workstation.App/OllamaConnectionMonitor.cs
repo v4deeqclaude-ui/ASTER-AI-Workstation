@@ -231,7 +231,8 @@ public sealed class OllamaConnectionMonitor : IDisposable
         lock (_sync) _current = snapshot;
         StatusChanged?.Invoke(snapshot);
         if (snapshot.State is OllamaConnectionState.Available or OllamaConnectionState.ModelMissing or
-            OllamaConnectionState.Unavailable or OllamaConnectionState.ApiError or OllamaConnectionState.ConfigurationError)
+            OllamaConnectionState.Unavailable or OllamaConnectionState.ApiError or OllamaConnectionState.ConfigurationError or
+            OllamaConnectionState.NotInstalled or OllamaConnectionState.AutoStartFailed)
             WorkspaceActivityLog.Write("OLLAMA_MONITOR", snapshot.Message + (snapshot.LastError is null ? "" : " " + snapshot.LastError));
     }
 
