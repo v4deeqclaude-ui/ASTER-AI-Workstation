@@ -89,9 +89,10 @@ public static class AsterReasoningService
         string? priorUserMessage = null)
     {
         var current = (userMessage ?? "").Trim();
-        var isFollowUp = AsterIntentAnalyzer.IsShortFollowUp(current) &&
-            !string.IsNullOrWhiteSpace(priorUserMessage);
-        var goal = isFollowUp ? priorUserMessage!.Trim() : current;
+        var isFollowUp = AsterIntentAnalyzer.IsContextualFollowUp(current, priorUserMessage);
+        var goal = isFollowUp
+            ? priorUserMessage!.Trim() + "\\nУточнение пользователя: " + current
+            : current;
         var intent = AsterIntentAnalyzer.Analyze(current, priorUserMessage);
         var constraints = ExtractConstraints(goal);
         var taskGuidance = AsterTaskPlanner.BuildGuidance(workspaceKey, current, priorUserMessage);
