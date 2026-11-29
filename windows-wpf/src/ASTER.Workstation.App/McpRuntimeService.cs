@@ -209,7 +209,7 @@ internal static class McpRuntimeService
 
     private static string BuildToolCatalogCacheKey(McpServerEntry server) =>
         string.Join("|", server.Name ?? "", server.Endpoint ?? "", server.TransportType ?? "",
-            server.Command ?? "", server.Arguments ?? "");
+            server.Command ?? "", server.Arguments ?? "", server.EnvironmentVariables ?? "");
 
     private static async Task<string> CallToolAsync(
         McpServerEntry server, string toolName, JsonObject arguments,
