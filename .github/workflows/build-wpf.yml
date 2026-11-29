@@ -65,7 +65,7 @@ jobs:
       - name: Upload Windows application with bundled connector
         uses: actions/upload-artifact@v4
         with:
-          name: ASTER-AI-Workstation-0.7-github-app-connect-win-x64
+          name: ASTER-AI-Workstation-0.8-github-workspace-win-x64
           path: windows-wpf/artifacts/publish/
           if-no-files-found: error
           retention-days: 14
