@@ -77,10 +77,16 @@
             </ListBox>
         </Grid>
 
-        <TextBlock x:Name="StatusText" Grid.Row="2" Visibility="Visible" Text="" FontSize="10" Foreground="#91AFC4" TextTrimming="CharacterEllipsis" Margin="4,8,4,6"/>
-        <TextBlock x:Name="AttachmentsText" Grid.Row="2" Text="" FontSize="10"
-                   Foreground="#91AFC4" TextTrimming="CharacterEllipsis"
-                   Margin="4,8,4,6"/>
+        <StackPanel Grid.Row="2" Margin="4,7,4,5">
+            <TextBlock x:Name="StatusText" Text="" FontSize="10"
+                       Foreground="#91AFC4" TextTrimming="CharacterEllipsis"/>
+            <TextBlock x:Name="TaskProgressText" Text="" FontSize="10"
+                       Foreground="#71DDF5" TextTrimming="CharacterEllipsis"
+                       Margin="0,3,0,0"/>
+            <TextBlock x:Name="AttachmentsText" Text="" FontSize="10"
+                       Foreground="#91AFC4" TextTrimming="CharacterEllipsis"
+                       Margin="0,3,0,0"/>
+        </StackPanel>
 
         <StackPanel Grid.Row="3">
             <Grid>
