@@ -62,6 +62,82 @@ public sealed class AsterAutonomousTaskEngineTests
         }
     }
 
+    [Fact]
+    public async Task SavePlanAsync_PreservesCompletedStepsWhenPlanIsRefined()
+    {
+        var databasePath = Path.Combine(Path.GetTempPath(), $"aster-task-plan-{Guid.NewGuid():N}.db");
+        try
+        {
+            var database = new SqliteDatabase(databasePath);
+            await database.InitializeAsync();
+            var taskId = await AsterTaskExecutionService.StartAsync(database, "CHAT", "Проверь проект и исправь ошибки.");
+            await AsterTaskExecutionService.SavePlanAsync(
+                database, taskId, new[] { "Проверить проект", "Исправить ошибки" });
+            await AsterTaskExecutionService.UpdateStepStatusAsync(
+                database, taskId, 1, "Completed", "Проект проверен.");
+
+            await AsterTaskExecutionService.SavePlanAsync(
+                database, taskId, new[] { "Проверить проект", "Повторно проверить исправления" });
+
+            var details = await AsterTaskExecutionService.GetLatestActiveDetailsAsync(database, "CHAT");
+            Assert.NotNull(details);
+            Assert.Equal("Completed", details!.Steps[0].Status);
+            Assert.Equal("Pending", details.Steps[1].Status);
+            Assert.Equal("Повторно проверить исправления", details.Steps[1].Title);
+        }
+        finally
+        {
+            DeleteDatabaseFiles(databasePath);
+        }
+    }
+
+    [Fact]
+    public async Task ResumeTaskAsync_DoesNotBypassAwaitingApproval()
+    {
+        var databasePath = Path.Combine(Path.GetTempPath(), $"aster-task-approval-{Guid.NewGuid():N}.db");
+        try
+        {
+            var database = new SqliteDatabase(databasePath);
+            await database.InitializeAsync();
+            var taskId = await AsterTaskExecutionService.StartAsync(database, "CHAT", "Опубликуй отчёт в GitHub.");
+            await AsterTaskExecutionService.SavePlanAsync(database, taskId, new[] { "Подготовить публикацию" });
+            await AsterTaskExecutionService.RecordActionAsync(
+                database, taskId, new AsterTaskActionEvent("github.publish", "NOT_EXECUTED", "Ожидается подтверждение."));
+
+            await AsterTaskExecutionService.ResumeTaskAsync(database, taskId);
+
+            var latest = await AsterTaskExecutionService.GetLatestActiveAsync(database, "CHAT");
+            Assert.NotNull(latest);
+            Assert.Equal("AwaitingApproval", latest!.Status);
+        }
+        finally
+        {
+            DeleteDatabaseFiles(databasePath);
+        }
+    }
+
+    [Theory]
+    [InlineData("Продолжай", true)]
+    [InlineData("Да, продолжим", true)]
+    [InlineData("возобнови задачу", true)]
+    [InlineData("повтори удаление", false)]
+    [InlineData("создай новый проект", false)]
+    public void IsExplicitResumeRequest_RecognizesOnlyResumePhrases(string message, bool expected)
+    {
+        Assert.Equal(expected, AsterTaskExecutionService.IsExplicitResumeRequest(message));
+    }
+
+    [Fact]
+    public void IsSameTaskGoal_MatchesClarifiedVersionsOfTheSameTask()
+    {
+        Assert.True(AsterTaskExecutionService.IsSameTaskGoal(
+            "Удали старые записи из локальной базы. Уточнение пользователя: все записи старше года.",
+            "Удали старые записи из локальной базы."));
+        Assert.False(AsterTaskExecutionService.IsSameTaskGoal(
+            "Создай новую сцену Unity.",
+            "Оплати заказ на 50 евро."));
+    }
+
     [Theory]
     [InlineData("unity.list_scenes", true)]
     [InlineData("unity.get_gameobjects", true)]
