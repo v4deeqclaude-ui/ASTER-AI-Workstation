@@ -12,6 +12,7 @@ on:
       - feature/aster-v05-plugin-marketplace
       - feature/aster-v06-mcp-transports
       - feature/aster-v07-github-app-connect
+      - feature/aster-github-workspace-0.8
     paths:
       - 'windows-wpf/**'
       - 'services/ASTER.Connect/**'
@@ -25,6 +26,7 @@ on:
       - feature/aster-v05-plugin-marketplace
       - feature/aster-v06-mcp-transports
       - feature/aster-v07-github-app-connect
+      - feature/aster-github-workspace-0.8
   workflow_dispatch:
 
 permissions:
