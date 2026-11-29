@@ -1,0 +1,76 @@
+using System.Text.RegularExpressions;
+
+namespace ASTER.Workstation.App;
+
+/// <summary>
+/// Lightweight request routing and throttling for local performance-sensitive work.
+/// It makes no model calls and never changes the meaning or permission of a request.
+/// </summary>
+public static class AsterPerformanceIntelligenceService
+{
+    private static readonly object BackfillGate = new();
+    private static DateTime _lastEmbeddingBackfillUtc = DateTime.MinValue;
+
+    private static readonly HashSet<string> SimpleSocialReplies = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "привет", "здравствуйте", "доброе утро", "добрый день", "добрый вечер",
+        "спасибо", "благодарю", "ок", "окей", "хорошо", "да", "нет", "ага",
+        "понял", "понятно", "продолжай", "дальше", "давай", "hi", "hello",
+        "thanks", "thank you", "ok", "okay", "yes", "no"
+    };
+
+    private static readonly string[] MemoryIntentMarkers =
+    {
+        "вспомни", "напомни", "что мы решили", "о чём мы говорили", "о чем мы говорили",
+        "что я говорил", "что я просил", "мои предпочтения", "моя цель", "мой проект",
+        "в прошлый раз", "раньше мы", "до этого мы", "как меня зовут", "что ты помнишь",
+        "remember", "what did we decide", "my preference", "my project"
+    };
+
+    public static bool ShouldUseSemanticMemory(
+        string? message,
+        string? workspaceKey,
+        bool isFollowUp,
+        bool hasActiveTask)
+    {
+        if (string.IsNullOrWhiteSpace(message)) return false;
+
+        var normalized = Regex.Replace(message.Trim().ToLowerInvariant(), @"[\s.!?,;:]+", " ");
+        if (SimpleSocialReplies.Contains(normalized.Trim())) return false;
+
+        if (MemoryIntentMarkers.Any(marker => normalized.Contains(marker, StringComparison.OrdinalIgnoreCase)))
+            return true;
+
+        var tokenCount = Regex.Matches(normalized, @"[\p{L}\p{N}]{2,}").Count;
+        if (tokenCount == 0) return false;
+        if (isFollowUp || hasActiveTask) return true;
+        if (tokenCount >= 4) return true;
+
+        return !string.Equals(workspaceKey, "CHAT", StringComparison.OrdinalIgnoreCase) && tokenCount >= 3;
+    }
+
+    /// <summary>
+    /// Allows one missing-memory-embedding backfill per interval instead of checking
+    /// and embedding another record on every chat message.
+    /// </summary>
+    public static bool TryBeginEmbeddingBackfill(TimeSpan? minimumInterval = null, DateTime? nowUtc = null)
+    {
+        var now = (nowUtc ?? DateTime.UtcNow).ToUniversalTime();
+        var interval = minimumInterval ?? TimeSpan.FromMinutes(10);
+        if (interval < TimeSpan.Zero) interval = TimeSpan.Zero;
+
+        lock (BackfillGate)
+        {
+            if (now - _lastEmbeddingBackfillUtc < interval)
+                return false;
+
+            _lastEmbeddingBackfillUtc = now;
+            return true;
+        }
+    }
+
+    public static void ResetBackfillThrottleForTests()
+    {
+        lock (BackfillGate) _lastEmbeddingBackfillUtc = DateTime.MinValue;
+    }
+}
