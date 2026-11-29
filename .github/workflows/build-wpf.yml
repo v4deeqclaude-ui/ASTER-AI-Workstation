@@ -1,5 +1,5 @@
-name: Build ASTER WPF, FL Studio, and Unity Workbench
-# Validates ASTER desktop, FL Studio bridge, and Unity Workbench branches.
+name: Build ASTER WPF, FL Studio, Unity, and Blender Workbenches
+# Validates ASTER desktop, FL Studio bridge, Unity, and Blender Workbench branches.
 
 on:
   push:
@@ -26,8 +26,10 @@ on:
       - feature/aster-self-review-loop-1.0
       - feature/aster-flstudio-control-1.0
       - feature/aster-unity-integration-1.0
+      - feature/aster-blender-integration-1.0
     paths:
       - 'windows-wpf/**'
+      - 'docs/**'
       - 'services/ASTER.Connect/**'
       - 'services/ASTER.Connect.Tests/**'
       - '.github/workflows/build-wpf.yml'
@@ -47,6 +49,7 @@ on:
       - feature/aster-self-review-loop-1.0
       - feature/aster-flstudio-control-1.0
       - feature/aster-unity-integration-1.0
+      - feature/aster-blender-integration-1.0
   workflow_dispatch:
 
 permissions:
