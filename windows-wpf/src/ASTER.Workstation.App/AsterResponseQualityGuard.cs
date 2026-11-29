@@ -3,11 +3,51 @@ using System.Text.RegularExpressions;
 namespace ASTER.Workstation.App;
 
 /// <summary>
-/// Conservative, evidence-oriented post-response checks. Findings are diagnostic only:
-/// they never rewrite an answer or claim that an LLM has verified its own reasoning.
+/// Evidence-oriented response checks with one bounded local correction attempt.
+///
+/// The guard never treats its own review as proof that an external action succeeded.
 /// </summary>
+public sealed record AsterResponseReview(
+    string Answer,
+    IReadOnlyList<string> Findings,
+    bool WasCorrected);
+
 public static class AsterResponseQualityGuard
 {
+    public static async Task<AsterResponseReview> ReviewAndCorrectAsync(
+        string endpoint,
+        string model,
+        IReadOnlyList<(string Role, string Content)> history,
+        string answer,
+        CancellationToken cancellationToken = default)
+    {
+        var initialFindings = Analyze(answer);
+        if (initialFindings.Count == 0)
+            return new AsterResponseReview(answer, initialFindings, false);
+
+        var reviewHistory = history.ToList();
+        reviewHistory.Add(("assistant", answer ?? ""));
+        reviewHistory.Add(("user", BuildCorrectionRequest(initialFindings)));
+        var corrected = await OllamaChatClient.SendAsync(endpoint, model, reviewHistory, cancellationToken);
+        var correctedFindings = Analyze(corrected);
+        return IsImproved(answer, corrected)
+            ? new AsterResponseReview(corrected, correctedFindings, true)
+            : new AsterResponseReview(answer, initialFindings, false);
+    }
+
+    public static bool IsImproved(string? original, string? candidate)
+    {
+        if (string.IsNullOrWhiteSpace(candidate)) return false;
+        return Analyze(candidate).Count < Analyze(original).Count;
+    }
+
+    public static string BuildCorrectionRequest(IReadOnlyList<string> findings) =>
+        "Проведи одну финальную проверку предыдущего ответа и исправь найденные проблемы: " +
+        string.Join(" ", findings) + " Не добавляй новые факты и не придумывай результаты. " +
+        "Сохраняй исходные ограничения пользователя. Не утверждай, что действие выполнено, " +
+        "если это не подтверждено результатом инструмента. Не раскрывай внутренние рассуждения. " +
+        "Верни только исправленный ответ для пользователя.";
+
     private static readonly (string Name, string[] Positive, string[] Negative)[] Contradictions =
     {
         ("completion", new[] { "выполнено", "успешно завершено", "готово" },
