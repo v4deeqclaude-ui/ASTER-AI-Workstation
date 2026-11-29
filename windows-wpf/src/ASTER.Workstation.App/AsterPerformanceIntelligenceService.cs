@@ -34,11 +34,15 @@ public static class AsterPerformanceIntelligenceService
         return !IsSimpleSocialReply(normalized);
     }
 
-    private static bool IsSimpleSocialReply(string normalized) =>
-        SimpleSocialReplies.Contains(normalized) ||
-        normalized.StartsWith("спасибо ", StringComparison.OrdinalIgnoreCase) ||
-        normalized.StartsWith("благодарю ", StringComparison.OrdinalIgnoreCase) ||
-        normalized.StartsWith("thank you ", StringComparison.OrdinalIgnoreCase);
+    private static bool IsSimpleSocialReply(string normalized)
+    {
+        if (SimpleSocialReplies.Contains(normalized)) return true;
+        var tokenCount = Regex.Matches(normalized, @"[\p{L}\p{N}]{2,}").Count;
+        return tokenCount <= 2 &&
+            (normalized.StartsWith("спасибо ", StringComparison.OrdinalIgnoreCase) ||
+             normalized.StartsWith("благодарю ", StringComparison.OrdinalIgnoreCase) ||
+             normalized.StartsWith("thank you ", StringComparison.OrdinalIgnoreCase));
+    }
     }
 
     public static bool ShouldUseSemanticMemory(
