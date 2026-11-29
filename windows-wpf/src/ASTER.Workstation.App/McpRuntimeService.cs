@@ -252,7 +252,19 @@ internal static class McpRuntimeService
         ["проект"] = new[] { "project", "workspace", "file" },
         ["файл"] = new[] { "file", "read", "write" },
         ["сцен"] = new[] { "scene", "unity", "gameobject" },
-        ["объект"] = new[] { "object", "gameobject", "entity" }
+        ["объект"] = new[] { "object", "gameobject", "entity" },
+        ["открой"] = new[] { "open", "launch", "get", "list" },
+        ["сохрани"] = new[] { "save", "write", "export" },
+        ["прочитай"] = new[] { "read", "get", "fetch" },
+        ["проверь"] = new[] { "check", "inspect", "validate", "status" },
+        ["найди"] = new[] { "search", "find", "list" },
+        ["измени"] = new[] { "update", "set", "edit" },
+        ["переключ"] = new[] { "switch", "select", "set" },
+        ["экспорт"] = new[] { "export", "render", "save" },
+        ["импорт"] = new[] { "import", "load" },
+        ["загрузи"] = new[] { "upload", "load", "open" },
+        ["запиши"] = new[] { "write", "save", "record" },
+        ["получи"] = new[] { "get", "fetch", "read" }
     };
 
     private static string FormatToolResult(JsonObject result)
