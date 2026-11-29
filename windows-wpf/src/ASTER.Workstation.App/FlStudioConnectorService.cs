@@ -17,6 +17,7 @@ public sealed record FlStudioStatus(
     bool IsRunning,
     string? InstalledBridgeScript,
     bool BridgeScriptInstalled,
+    bool LoopMidiRunning,
     string Message);
 
 /// <summary>
@@ -43,6 +44,7 @@ public sealed class FlStudioConnectorService
             || Process.GetProcessesByName("FL").Length > 0;
         var scriptPath = GetBridgeScriptPath();
         var scriptInstalled = File.Exists(scriptPath);
+        var loopMidiRunning = Process.GetProcessesByName("loopMIDI").Length > 0;
 
         var message = installation is null
             ? "FL Studio не найдена. Проверь стандартную папку установки."
@@ -51,9 +53,12 @@ public sealed class FlStudioConnectorService
                 : "FL Studio обнаружена. Программа пока не запущена.";
 
         if (scriptInstalled)
-            message += " Скрипт ASTER установлен; выбери его в MIDI Settings → Controller type.";
+            message += " Скрипт ASTER установлен.";
+        message += loopMidiRunning
+            ? " Виртуальный MIDI-порт loopMIDI запущен."
+            : " loopMIDI не запущен: для подключения без физической MIDI-клавиатуры понадобится виртуальный MIDI-порт.";
 
-        return new FlStudioStatus(installation, running, scriptPath, scriptInstalled, message);
+        return new FlStudioStatus(installation, running, scriptPath, scriptInstalled, loopMidiRunning, message);
     }
 
     public FlStudioInstallation? DiscoverInstallation()
@@ -213,7 +218,6 @@ public sealed class FlStudioConnectorService
 
     private const string BridgeScript = """
 # name=ASTER AI Music Bridge
-# url=https://www.image-line.com/fl-studio-learning/fl-studio-online-manual/html/midi_scripting.htm
 # ASTER local command bridge. Commands are read only from the user's LocalAppData folder.
 
 import os
