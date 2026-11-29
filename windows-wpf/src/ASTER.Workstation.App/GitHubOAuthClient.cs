@@ -4,6 +4,7 @@ using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Net.Sockets;
 
 namespace ASTER.Workstation.App;
 
@@ -31,8 +32,7 @@ internal static class GitHubOAuthClient
     public static async Task<string> ConnectAsync(Action<string> status, CancellationToken cancellationToken)
     {
         var clientSecret = LoadClientSecret();
-        using var listener = new HttpListener();
-        listener.Prefixes.Add(RedirectUri[..RedirectUri.LastIndexOf('/') + 1]);
+        using var listener = new TcpListener(IPAddress.Loopback, 17844);
         listener.Start();
 
         var state = Base64Url(RandomNumberGenerator.GetBytes(32));
@@ -52,30 +52,32 @@ internal static class GitHubOAuthClient
         Process.Start(new ProcessStartInfo(authorize) { UseShellExecute = true });
 
         using var registration = cancellationToken.Register(() => { try { listener.Stop(); } catch { } });
-        HttpListenerContext context;
-        try { context = await listener.GetContextAsync().WaitAsync(TimeSpan.FromMinutes(5), cancellationToken); }
-        catch (TimeoutException) { throw new TimeoutException("Время ожидания входа истекло. Нажми «Подключить GitHub» ещё раз."); }
-        catch (HttpListenerException) when (cancellationToken.IsCancellationRequested) { throw new OperationCanceledException(cancellationToken); }
-
-        var request = context.Request;
-        var response = context.Response;
-        try
+        using var client = await listener.AcceptTcpClientAsync(cancellationToken);
+        var stream = client.GetStream();
+        using var reader = new StreamReader(stream, Encoding.ASCII, false, 1024, true);
+        var requestLine = await reader.ReadLineAsync(cancellationToken);
+        string? header;
+        do { header = await reader.ReadLineAsync(cancellationToken); } while (!string.IsNullOrEmpty(header));
+        if (string.IsNullOrWhiteSpace(requestLine)) throw new InvalidOperationException("GitHub вернул пустой callback.");
+        var parts = requestLine.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length < 2 || !parts[1].StartsWith("/github/callback?", StringComparison.Ordinal))
+            throw new InvalidOperationException("Получен неожиданный адрес возврата GitHub.");
+        var query = ParseQuery(parts[1]);
+        var returnedState = query.GetValueOrDefault("state");
+        var code = query.GetValueOrDefault("code");
+        var error = query.GetValueOrDefault("error");
+        if (!string.IsNullOrEmpty(error))
         {
-            var returnedState = request.QueryString["state"];
-            var code = request.QueryString["code"];
-            var error = request.QueryString["error"];
-            if (!string.IsNullOrEmpty(error))
-                throw new InvalidOperationException("GitHub отменил авторизацию: " + error);
-            if (string.IsNullOrWhiteSpace(code) || !CryptographicOperations.FixedTimeEquals(
-                    Encoding.UTF8.GetBytes(state), Encoding.UTF8.GetBytes(returnedState ?? "")))
-                throw new InvalidOperationException("Ответ GitHub не прошёл проверку безопасности (state).");
-
-            var html = "<!doctype html><html><meta charset='utf-8'><title>ASTER</title><body style='font:16px Segoe UI;background:#101820;color:#e8f4ff;padding:48px'><h2>GitHub подключён к ASTER</h2><p>Можно вернуться в приложение. Это окно можно закрыть.</p></body></html>";
-            var bytes = Encoding.UTF8.GetBytes(html);
-            response.ContentType = "text/html; charset=utf-8";
-            response.ContentLength64 = bytes.Length;
-            await response.OutputStream.WriteAsync(bytes, cancellationToken);
-            response.Close();
+            await WriteCallbackResponseAsync(stream, "GitHub отменил авторизацию. Вернись в ASTER.", cancellationToken);
+            throw new InvalidOperationException("GitHub отменил авторизацию: " + error);
+        }
+        if (string.IsNullOrWhiteSpace(code) || !CryptographicOperations.FixedTimeEquals(
+                Encoding.UTF8.GetBytes(state), Encoding.UTF8.GetBytes(returnedState ?? "")))
+        {
+            await WriteCallbackResponseAsync(stream, "Проверка безопасности не пройдена. Вернись в ASTER.", cancellationToken);
+            throw new InvalidOperationException("Ответ GitHub не прошёл проверку безопасности (state).");
+        }
+        await WriteCallbackResponseAsync(stream, "GitHub подключён к ASTER. Можно закрыть это окно и вернуться в приложение.", cancellationToken);
 
             status("Получен ответ GitHub. Завершаем защищённый обмен токена…");
             using var tokenRequest = new HttpRequestMessage(HttpMethod.Post, "https://github.com/login/oauth/access_token")
@@ -173,6 +175,29 @@ internal static class GitHubOAuthClient
             DateTime.UtcNow.AddSeconds(root.TryGetProperty("expires_in", out var expires) ? expires.GetInt32() : 28800));
         DpapiStore.Save(TokenPath, Encoding.UTF8.GetBytes(JsonSerializer.Serialize(updated)));
         return updated;
+    }
+
+    private static Dictionary<string, string> ParseQuery(string target)
+    {
+        var result = new Dictionary<string, string>(StringComparer.Ordinal);
+        var queryStart = target.IndexOf('?');
+        if (queryStart < 0) return result;
+        foreach (var pair in target[(queryStart + 1)..].Split('&', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var pieces = pair.Split('=', 2);
+            var key = Uri.UnescapeDataString(pieces[0].Replace('+', ' '));
+            var value = pieces.Length > 1 ? Uri.UnescapeDataString(pieces[1].Replace('+', ' ')) : "";
+            result[key] = value;
+        }
+        return result;
+    }
+
+    private static async Task WriteCallbackResponseAsync(NetworkStream stream, string message, CancellationToken cancellationToken)
+    {
+        var body = Encoding.UTF8.GetBytes("<!doctype html><html><meta charset='utf-8'><body style='font:16px Segoe UI;background:#101820;color:#e8f4ff;padding:48px'><h2>" + WebUtility.HtmlEncode(message) + "</h2></body></html>");
+        var header = Encoding.ASCII.GetBytes("HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nConnection: close\r\nContent-Length: " + body.Length + "\r\n\r\n");
+        await stream.WriteAsync(header, cancellationToken);
+        await stream.WriteAsync(body, cancellationToken);
     }
 
     private static string BuildQuery(Dictionary<string, string> values) =>
