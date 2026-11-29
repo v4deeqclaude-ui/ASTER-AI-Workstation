@@ -77,7 +77,7 @@
             </ListBox>
         </Grid>
 
-        <TextBlock x:Name="StatusText" Grid.Row="2" Visibility="Collapsed"/>
+        <TextBlock x:Name="StatusText" Grid.Row="2" Visibility="Visible" Text="" FontSize="10" Foreground="#91AFC4" TextTrimming="CharacterEllipsis" Margin="4,8,4,6"/>
         <TextBlock x:Name="AttachmentsText" Grid.Row="2" Text="" FontSize="10"
                    Foreground="#91AFC4" TextTrimming="CharacterEllipsis"
                    Margin="4,8,4,6"/>
