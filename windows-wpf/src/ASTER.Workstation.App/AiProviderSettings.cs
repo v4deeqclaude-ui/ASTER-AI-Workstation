@@ -8,6 +8,11 @@ public sealed class AiProviderSettings
 {
     public string OllamaEndpoint { get; set; } = "http://localhost:11434";
     public string OllamaModel { get; set; } = "qwen3:1.7b";
+    public string CloudModel { get; set; } = "gpt-4.1-mini";
+    public string CloudProxy { get; set; } = "";
+    public string RoutingMode { get; set; } = "Auto";
+    public bool FallbackToLocal { get; set; } = true;
+    public bool FallbackToCloud { get; set; } = true;
 
     private static string SettingsFile => Path.Combine(AppPaths.SettingsDirectory, "ai-provider.json");
 
