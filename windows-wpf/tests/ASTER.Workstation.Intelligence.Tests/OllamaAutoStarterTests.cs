@@ -9,7 +9,7 @@ public sealed class OllamaAutoStarterTests
     [InlineData("http://localhost:11434", true, 11434)]
     [InlineData("http://127.0.0.1:11434", true, 11434)]
     [InlineData("http://[::1]:11434", true, 11434)]
-    [InlineData("https://localhost:12443", true, 12443)]
+    [InlineData("https://localhost:12443", false, 0)]
     [InlineData("http://192.168.1.25:11434", false, 0)]
     [InlineData("http://0.0.0.0:11434", false, 0)]
     [InlineData("not-a-url", false, 0)]
