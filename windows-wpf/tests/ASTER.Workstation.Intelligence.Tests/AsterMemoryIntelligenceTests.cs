@@ -184,4 +184,34 @@ public sealed class AsterMemoryIntelligenceTests
 
         Assert.Empty(accepted);
     }
+
+    [Fact]
+    public void AdaptiveLearning_PreservesNegativePreferencePolarity()
+    {
+        var candidate = AsterAdaptiveLearningService.TryBuildCandidate(
+            "В дальнейшем мне не нравится, когда ответы слишком длинные.");
+
+        Assert.NotNull(candidate);
+        Assert.Contains("не нравится", candidate!.Rule, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("слишком длинные", candidate.Rule, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void AdaptiveLearning_PreservesDislikeAsNegativePreference()
+    {
+        var candidate = AsterAdaptiveLearningService.TryBuildCandidate(
+            "Впредь я не люблю, когда ASTER задаёт лишние вопросы.");
+
+        Assert.NotNull(candidate);
+        Assert.Contains("не любит", candidate!.Rule, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Theory]
+    [InlineData("Не всегда используй длинные объяснения в ответах ASTER.")]
+    [InlineData("Я не предпочитаю такой формат ответов ASTER в будущем.")]
+    public void AdaptiveLearning_RejectsNegatedDurableMarkers(string message)
+    {
+        Assert.Null(AsterAdaptiveLearningService.TryBuildCandidate(message));
+    }
+
 }
