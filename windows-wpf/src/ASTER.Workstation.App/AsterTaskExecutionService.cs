@@ -14,6 +14,18 @@ public sealed record AsterTaskSnapshot(
     int ActionCount,
     DateTime UpdatedUtc);
 
+public sealed record AsterTaskStepSnapshot(
+    int Position,
+    string Title,
+    string Status,
+    string? Result,
+    DateTime UpdatedUtc);
+
+public sealed record AsterTaskResumeSnapshot(
+    AsterTaskSnapshot Task,
+    IReadOnlyList<AsterTaskStepSnapshot> Steps,
+    IReadOnlyList<AsterTaskActionEvent> Actions);
+
 /// <summary>
 /// Local task ledger for multi-step requests. It tracks plans and observed tool outcomes;
 /// it never treats a tool response as proof that the requested real-world change succeeded.
