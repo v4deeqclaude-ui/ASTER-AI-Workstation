@@ -305,4 +305,58 @@ public sealed class AsterTaskPlannerTests
         Assert.Equal(42, parsed[0].ReplacesId);
         Assert.Null(parsed[1].ReplacesId);
     }
+
+    [Fact]
+    public void MemoryCuration_MergesOnlyVerySimilarFactsInSameCategoryAndModel()
+    {
+        var memories = new[]
+        {
+            new AsterMemoryEntry
+            {
+                Id = 10, Category = "Предпочтения", Fact = "Предпочитаю локальную модель",
+                Status = "active", EmbeddingModel = "nomic-embed-text",
+                EmbeddingJson = "[1,0]"
+            },
+            new AsterMemoryEntry
+            {
+                Id = 11, Category = "Проекты", Fact = "Работаю над проектом",
+                Status = "active", EmbeddingModel = "nomic-embed-text",
+                EmbeddingJson = "[1,0]"
+            },
+            new AsterMemoryEntry
+            {
+                Id = 12, Category = "Предпочтения", Fact = "Старый вектор из другой модели",
+                Status = "active", EmbeddingModel = "other-model",
+                EmbeddingJson = "[1,0]"
+            },
+            new AsterMemoryEntry
+            {
+                Id = 13, Category = "Предпочтения", Fact = "Устаревшая запись",
+                Status = "superseded", EmbeddingModel = "nomic-embed-text",
+                EmbeddingJson = "[1,0]"
+            }
+        };
+
+        var match = AsterMemoryService.FindSemanticDuplicateId(
+            memories, "Предпочтения", new float[] { 1, 0 }, "nomic-embed-text");
+
+        Assert.Equal(10, match);
+    }
+
+    [Fact]
+    public void MemoryCuration_DoesNotMergeWeakOrCrossCategoryMatches()
+    {
+        var memories = new[]
+        {
+            new AsterMemoryEntry
+            {
+                Id = 20, Category = "Проекты", Fact = "Проект",
+                Status = "active", EmbeddingModel = "nomic-embed-text",
+                EmbeddingJson = "[1,0]"
+            }
+        };
+
+        Assert.Null(AsterMemoryService.FindSemanticDuplicateId(
+            memories, "Предпочтения", new float[] { 0, 1 }, "nomic-embed-text"));
+    }
 }
