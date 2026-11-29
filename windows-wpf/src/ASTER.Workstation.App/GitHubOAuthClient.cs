@@ -46,6 +46,7 @@ internal static class GitHubOAuthClient
             ["client_id"] = ClientId,
             ["redirect_uri"] = RedirectUri,
             ["state"] = state,
+            ["scope"] = "offline_access",
             ["code_challenge"] = challenge,
             ["code_challenge_method"] = "S256"
         });
@@ -113,6 +114,12 @@ internal static class GitHubOAuthClient
         return await GetUserLoginAsync(cancellationToken);
     }
 
+    public static async Task<string> GetAccessTokenAsync(CancellationToken cancellationToken = default)
+    {
+        var tokens = await GetValidTokensAsync(cancellationToken);
+        return tokens.AccessToken;
+    }
+
     public static async Task<string> GetUserLoginAsync(CancellationToken cancellationToken = default)
     {
         var tokens = await GetValidTokensAsync(cancellationToken);
@@ -142,7 +149,9 @@ internal static class GitHubOAuthClient
         if (!File.Exists(TokenPath)) throw new InvalidOperationException("GitHub ещё не подключён.");
         var tokens = JsonSerializer.Deserialize<StoredTokens>(Encoding.UTF8.GetString(DpapiStore.Load(TokenPath)))
             ?? throw new InvalidDataException("Не удалось прочитать авторизацию GitHub.");
-        if (tokens.ExpiresUtc > DateTime.UtcNow.AddMinutes(2) || string.IsNullOrWhiteSpace(tokens.RefreshToken)) return tokens;
+        if (tokens.ExpiresUtc > DateTime.UtcNow.AddMinutes(2)) return tokens;
+        if (string.IsNullOrWhiteSpace(tokens.RefreshToken))
+            throw new InvalidOperationException("Срок авторизации GitHub истёк. Подключи аккаунт повторно.");
 
         using var request = new HttpRequestMessage(HttpMethod.Post, "https://github.com/login/oauth/access_token")
         {
