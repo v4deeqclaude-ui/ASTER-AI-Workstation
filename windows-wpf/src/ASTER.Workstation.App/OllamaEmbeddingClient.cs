@@ -23,6 +23,9 @@ public static class OllamaEmbeddingClient
         if (string.IsNullOrWhiteSpace(text))
             throw new ArgumentException("Нельзя создать вектор для пустого текста.", nameof(text));
 
+        using var requestTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        requestTimeout.CancelAfter(TimeSpan.FromSeconds(25));
+        var effectiveToken = requestTimeout.Token;
         var baseUri = NormalizeEndpoint(endpoint);
         var payload = JsonSerializer.Serialize(new { model, input = text });
         using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(baseUri, "api/embed"))
@@ -30,9 +33,9 @@ public static class OllamaEmbeddingClient
             Content = new StringContent(payload, Encoding.UTF8, "application/json")
         };
 
-        using var modelSlot = await AsterResourceIntelligenceService.AcquireModelSlotAsync(cancellationToken);
-        using var response = await Http.SendAsync(request, cancellationToken);
-        var body = await response.Content.ReadAsStringAsync(cancellationToken);
+        using var modelSlot = await AsterResourceIntelligenceService.AcquireModelSlotAsync(effectiveToken);
+        using var response = await Http.SendAsync(request, effectiveToken);
+        var body = await response.Content.ReadAsStringAsync(effectiveToken);
         if (!response.IsSuccessStatusCode)
         {
             string detail;
