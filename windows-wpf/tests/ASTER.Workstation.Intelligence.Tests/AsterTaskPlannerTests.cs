@@ -248,4 +248,61 @@ public sealed class AsterTaskPlannerTests
         Assert.Contains("ПРЯМОЙ ОТВЕТ", guidance);
         Assert.DoesNotContain("КОНТЕКСТ ПРОДОЛЖЕНИЯ", guidance);
     }
+
+    [Fact]
+    public void MemoryCurator_AcceptsOnlyFactsBackedByExactUserEvidence()
+    {
+        var source = "Я предпочитаю работать только с локальными моделями на своём компьютере.";
+        var response = """
+            {"facts":[
+              {"category":"Предпочтения","fact":"Я предпочитаю локальные модели на своём компьютере","evidence":"работать только с локальными моделями на своём компьютере","confidence":0.91,"replaces_id":null},
+              {"category":"Проекты","fact":"Пользователь разрабатывает ASTER","evidence":"Пользователь разрабатывает ASTER","confidence":0.99,"replaces_id":null}
+            ]}
+            """;
+
+        var parsed = AsterMemoryCurator.ParseCandidates(response, source, Array.Empty<AsterMemoryEntry>());
+
+        Assert.Single(parsed);
+        Assert.Equal("Предпочтения", parsed[0].Category);
+    }
+
+    [Fact]
+    public void MemoryCurator_RejectsSensitiveContentAndUnverifiedEvidence()
+    {
+        var source = "Мой пароль от аккаунта: very-secret-password";
+        var response = """
+            {"facts":[{"category":"Важное","fact":"Пароль пользователя","evidence":"very-secret-password","confidence":0.99,"replaces_id":null}]}
+            """;
+
+        Assert.Empty(AsterMemoryCurator.ParseCandidates(response, source, Array.Empty<AsterMemoryEntry>()));
+
+        var safeSource = "Я предпочитаю локальные модели для работы.";
+        var inventedEvidence = """
+            {"facts":[{"category":"Предпочтения","fact":"Люблю облачные модели","evidence":"я обожаю облачные модели","confidence":0.99,"replaces_id":null}]}
+            """;
+        Assert.Empty(AsterMemoryCurator.ParseCandidates(inventedEvidence, safeSource, Array.Empty<AsterMemoryEntry>()));
+    }
+
+    [Fact]
+    public void MemoryCurator_OnlyAllowsReplacementOfKnownActiveFactInSameCategory()
+    {
+        var existing = new[]
+        {
+            new AsterMemoryEntry { Id = 42, Category = "Предпочтения", Fact = "Предпочитаю облачные модели", Status = "active" },
+            new AsterMemoryEntry { Id = 43, Category = "Проекты", Fact = "Старый проект", Status = "active" }
+        };
+        var source = "Теперь я предпочитаю только локальные модели.";
+        var response = """
+            {"facts":[
+              {"category":"Предпочтения","fact":"Теперь предпочитаю только локальные модели","evidence":"я предпочитаю только локальные модели","confidence":0.9,"replaces_id":42},
+              {"category":"Предпочтения","fact":"Новая запись","evidence":"я предпочитаю только локальные модели","confidence":0.9,"replaces_id":43}
+            ]}
+            """;
+
+        var parsed = AsterMemoryCurator.ParseCandidates(response, source, existing);
+
+        Assert.Equal(2, parsed.Count);
+        Assert.Equal(42, parsed[0].ReplacesId);
+        Assert.Null(parsed[1].ReplacesId);
+    }
 }
