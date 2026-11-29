@@ -33,8 +33,11 @@ public static class AsterResponseQualityGuard
         var normalized = Regex.Replace(answer.ToLowerInvariant(), @"\s+", " ");
         foreach (var item in Contradictions)
         {
-            var hasPositive = item.Positive.Any(x => normalized.Contains(x, StringComparison.Ordinal));
             var hasNegative = item.Negative.Any(x => normalized.Contains(x, StringComparison.Ordinal));
+            var positiveScanText = normalized;
+            foreach (var negativePhrase in item.Negative)
+                positiveScanText = positiveScanText.Replace(negativePhrase, " ", StringComparison.Ordinal);
+            var hasPositive = item.Positive.Any(x => positiveScanText.Contains(x, StringComparison.Ordinal));
             if (hasPositive && hasNegative)
                 findings.Add($"Возможное противоречие в утверждениях о состоянии: {item.Name}.");
         }
