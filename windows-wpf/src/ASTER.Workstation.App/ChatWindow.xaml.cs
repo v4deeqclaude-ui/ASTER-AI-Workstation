@@ -226,8 +226,29 @@ public partial class ChatWindow : UserControl
         WorkspaceActivityLog.Write("CHAT", $"Отправлено сообщение в раздел «{_sectionTitle}» (символов: {promptText.Length}, вложений: {_attachments.Count}).");
         AddMessage("user", string.IsNullOrWhiteSpace(text) ? "Материалы: " + string.Join(", ", _attachments.Select(Path.GetFileName)) : text);
         await SaveMessageAsync("user", promptText);
-        try { await AsterMemoryService.CaptureFromUserMessageAsync(_database, _workspaceKey, text); }
-        catch (Exception memoryError) { WorkspaceActivityLog.Write("MEMORY", "Не удалось сохранить воспоминание: " + memoryError.Message); }
+        try
+        {
+            float[]? capturedEmbedding = null;
+            if (AsterMemoryService.TryBuildMemoryCandidate(text, out _, out _, out _))
+            {
+                try
+                {
+                    capturedEmbedding = await OllamaEmbeddingClient.GetEmbeddingAsync(
+                        settings.OllamaEndpoint, settings.OllamaEmbeddingModel, text);
+                }
+                catch (Exception embeddingError)
+                {
+                    WorkspaceActivityLog.Write("MEMORY", "Сохранение продолжится без семантического вектора: " + embeddingError.Message);
+                }
+            }
+
+            await AsterMemoryService.CaptureFromUserMessageAsync(
+                _database, _workspaceKey, text, capturedEmbedding, settings.OllamaEmbeddingModel);
+        }
+        catch (Exception memoryError)
+        {
+            WorkspaceActivityLog.Write("MEMORY", "Не удалось сохранить воспоминание: " + memoryError.Message);
+        }
         _attachments.Clear();
         UpdateAttachmentsLabel();
         StatusText.Text = "ASTER обращается к Qwen…";
@@ -235,16 +256,48 @@ public partial class ChatWindow : UserControl
         try
         {
             var history = await ReadRecentMessagesAsync(24);
-            var memories = await AsterMemoryService.SearchAsync(_database, text, 6);
-            if (memories.Count > 0)
+            var userTurns = history
+                .Where(x => string.Equals(x.Role, "user", StringComparison.OrdinalIgnoreCase))
+                .Select(x => x.Content)
+                .ToList();
+            var priorUserMessage = userTurns.Count > 1
+                ? userTurns.Take(userTurns.Count - 1)
+                    .LastOrDefault(x => Regex.Matches(x, @"[\p{L}\p{N}]{2,}").Count >= 4)
+                : null;
+            // Put the latest request first so the memory search budget prioritizes the current intent,
+            // while still retaining earlier turns for short follow-ups such as "continue" or "do it".
+            var memoryQuery = string.Join(" ", userTurns.TakeLast(4).Reverse());
+            float[]? queryEmbedding = null;
+            try
             {
-                var memoryContext = "РЕЛЕВАНТНЫЕ ВОСПОМИНАНИЯ ASTER (локальные записи; используй только если они относятся к вопросу):\\n" +
-                    string.Join("\\n", memories.Select(x => "• " + x.Fact));
-                history.Insert(0, ("system", memoryContext));
-                await AsterMemoryService.MarkUsedAsync(_database, memories.Select(x => x.Id));
+                queryEmbedding = await OllamaEmbeddingClient.GetEmbeddingAsync(
+                    settings.OllamaEndpoint, settings.OllamaEmbeddingModel, memoryQuery);
             }
-            if (!string.IsNullOrWhiteSpace(_systemPrompt))
-                history.Insert(0, ("system", _systemPrompt));
+            catch (Exception embeddingError)
+            {
+                WorkspaceActivityLog.Write("MEMORY", "Семантический поиск недоступен; используется обычный поиск: " + embeddingError.Message);
+            }
+
+            if (queryEmbedding is not null)
+            {
+                try
+                {
+                    await AsterMemoryService.BackfillMissingEmbeddingsAsync(
+                        _database, settings.OllamaEndpoint, settings.OllamaEmbeddingModel, 1);
+                }
+                catch (Exception backfillError)
+                {
+                    WorkspaceActivityLog.Write("MEMORY", "Не удалось дополнить семантические векторы старых воспоминаний: " + backfillError.Message);
+                }
+            }
+
+            var memories = await AsterMemoryService.SearchAsync(
+                _database, memoryQuery, 6, _workspaceKey, queryEmbedding, settings.OllamaEmbeddingModel);
+            var intelligencePrompt = AsterIntelligenceService.BuildSystemPrompt(
+                _workspaceKey, _sectionTitle, _systemPrompt, memories, text, priorUserMessage);
+            history.Insert(0, ("system", intelligencePrompt));
+            if (memories.Count > 0)
+                await AsterMemoryService.MarkUsedAsync(_database, memories.Select(x => x.Id));
 
             if (_workspaceKey == "MUSIC" && TryExecuteMusicCommand(text, out var directResponse))
             {
@@ -295,8 +348,28 @@ public partial class ChatWindow : UserControl
                     history);
                 providerDescription = $"Локальная Qwen · {settings.OllamaModel}";
             }
+            var qualityFindings = AsterResponseQualityGuard.Analyze(answer);
+            foreach (var finding in qualityFindings)
+                WorkspaceActivityLog.Write("QUALITY_GUARD", finding);
+
             AddMessage("assistant", answer);
             await SaveMessageAsync("assistant", answer);
+
+            if (text.Length >= 24)
+            {
+                try
+                {
+                    var curatedCount = await AsterMemoryCurator.CurateFromMessageAsync(
+                        _database, settings.OllamaEndpoint, settings.OllamaModel,
+                        _workspaceKey, text, settings.OllamaEmbeddingModel);
+                    if (curatedCount > 0)
+                        WorkspaceActivityLog.Write("MEMORY", $"Умный отбор сохранил или обновил фактов: {curatedCount}.");
+                }
+                catch (Exception curatorError)
+                {
+                    WorkspaceActivityLog.Write("MEMORY", "Умный отбор памяти пропущен; обычный чат продолжен: " + curatorError.Message);
+                }
+            }
             StatusText.Text = $"Ответ получен: {providerDescription}. История раздела сохранена.";
             WorkspaceActivityLog.Write("CHAT", $"Получен ответ через {providerDescription} в разделе «{_sectionTitle}».");
         }

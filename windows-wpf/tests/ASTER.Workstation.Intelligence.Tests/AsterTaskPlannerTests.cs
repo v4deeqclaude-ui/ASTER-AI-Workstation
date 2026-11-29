@@ -1,0 +1,436 @@
+using ASTER.Workstation.App;
+using Xunit;
+
+namespace ASTER.Workstation.Intelligence.Tests;
+
+public sealed class AsterTaskPlannerTests
+{
+
+    [Fact]
+    public void ActionVerification_DistinguishesResponseFromConfirmedSuccess()
+    {
+        Assert.Equal(AsterActionStatus.ResponseReceived,
+            AsterActionVerification.Classify(isError: false, hasPayload: true));
+        Assert.Contains("не доказывает", AsterActionVerification.FormatForModel(
+            AsterActionStatus.ResponseReceived, "Команда принята"));
+    }
+
+    [Fact]
+    public void ActionVerification_RejectsExplicitToolErrors()
+    {
+        Assert.Equal(AsterActionStatus.Failed,
+            AsterActionVerification.Classify(isError: true, hasPayload: true));
+        Assert.Contains("FAILED", AsterActionVerification.FormatForModel(
+            AsterActionStatus.Failed, "ошибка сервера"));
+    }
+
+    [Fact]
+    public void ActionVerification_MarksEmptyToolResultAsUnverified()
+    {
+        Assert.Equal(AsterActionStatus.Unverified,
+            AsterActionVerification.Classify(isError: false, hasPayload: false));
+    }
+
+    [Fact]
+    public void ActionVerification_DoesNotTreatUnexecutedActionAsSuccess()
+    {
+        Assert.Contains("NOT_EXECUTED", AsterActionVerification.FormatForModel(
+            AsterActionStatus.NotExecuted, "Пользователь отклонил действие"));
+    }
+
+    [Fact]
+    public void ResponseQualityGuard_FindsContradictoryCompletionClaims()
+    {
+        var findings = AsterResponseQualityGuard.Analyze("Задача выполнено, но не удалось выполнить проверку.");
+        Assert.Contains(findings, x => x.Contains("противоречие", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public void ResponseQualityGuard_DoesNotMistakeOneNegativeStatementForContradiction()
+    {
+        Assert.Empty(AsterResponseQualityGuard.Analyze("Задача не выполнена."));
+        Assert.Empty(AsterResponseQualityGuard.Analyze("Сервис недоступен и не работает."));
+    }
+
+    [Fact]
+    public void ResponseQualityGuard_FindsUnsubstantiatedCertainty()
+    {
+        var findings = AsterResponseQualityGuard.Analyze("Гарантирую, что всё исправлено.");
+        Assert.Contains(findings, x => x.Contains("Категоричное", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ResponseQualityGuard_DoesNotFlagNeutralInformationalAnswer()
+    {
+        Assert.Empty(AsterResponseQualityGuard.Analyze("Чтобы открыть настройки, нажми кнопку с шестерёнкой."));
+    }
+
+    [Fact]
+    public void ResponseQualityGuard_HandlesEmptyAnswer()
+    {
+        Assert.NotEmpty(AsterResponseQualityGuard.Analyze(" "));
+    }
+
+    [Fact]
+    public void ResponseQualityGuard_ProvidesSelfReviewChecklist()
+    {
+        var guidance = AsterResponseQualityGuard.BuildSelfReviewGuidance();
+        Assert.Contains("противоречат", guidance);
+        Assert.Contains("реальными результатами инструментов", guidance);
+    }
+
+    [Fact]
+    public void ShortContinueMessage_InheritsPreviousMultiStepTask()
+    {
+        var guidance = AsterTaskPlanner.BuildGuidance(
+            "CHAT",
+            "давай",
+            "Создай проект, затем подключи интеграцию и проверь результат по шагам.");
+
+        Assert.Contains("МНОГОЭТАПНАЯ ЗАДАЧА", guidance);
+        Assert.Contains("КОНТЕКСТ ПРОДОЛЖЕНИЯ", guidance);
+    }
+
+    [Fact]
+    public void ShortContinueMessage_InheritsPreviousAction()
+    {
+        var guidance = AsterTaskPlanner.BuildGuidance(
+            "CHAT",
+            "продолжай",
+            "Добавь новый инструмент в музыкальный проект.");
+
+        Assert.Contains("ПРАКТИЧЕСКОЕ ДЕЙСТВИЕ", guidance);
+        Assert.Contains("КОНТЕКСТ ПРОДОЛЖЕНИЯ", guidance);
+    }
+
+    [Fact]
+    public void SimpleQuestion_DoesNotBecomeAction()
+    {
+        var guidance = AsterTaskPlanner.BuildGuidance(
+            "CHAT",
+            "Почему небо голубое?");
+
+        Assert.Contains("ПРЯМОЙ ОТВЕТ", guidance);
+        Assert.DoesNotContain("ПРАКТИЧЕСКОЕ ДЕЙСТВИЕ", guidance);
+    }
+
+    [Fact]
+    public void ExplicitMultiStepRequest_IsPlanned()
+    {
+        var guidance = AsterTaskPlanner.BuildGuidance(
+            "CHAT",
+            "Сначала проверь проект, затем исправь ошибки и после этого собери приложение.");
+
+        Assert.Contains("МНОГОЭТАПНАЯ ЗАДАЧА", guidance);
+    }
+
+    [Fact]
+    public void IntentAnalyzer_DetectsTroubleshootingAndComparison()
+    {
+        Assert.Equal(AsterIntentKind.Troubleshoot, AsterIntentAnalyzer.Analyze("FL Studio не отвечает, помоги найти ошибку").Kind);
+        Assert.Equal(AsterIntentKind.Compare, AsterIntentAnalyzer.Analyze("Сравни два варианта и скажи, что лучше").Kind);
+    }
+
+    [Fact]
+    public void Planner_TreatsComparisonAsAnActionableRequest()
+    {
+        var guidance = AsterTaskPlanner.BuildGuidance(
+            "CHAT",
+            "Сравни локальную Qwen и облачную модель по скорости и качеству.");
+
+        Assert.Contains("ПРАКТИЧЕСКОЕ ДЕЙСТВИЕ", guidance);
+    }
+
+    [Fact]
+    public void IntentAnalyzer_PreservesPriorIntentForShortFollowUp()
+    {
+        var result = AsterIntentAnalyzer.Analyze("давай", "Исправь ошибку запуска приложения.");
+        Assert.Equal(AsterIntentKind.Troubleshoot, result.Kind);
+        Assert.True(result.IsFollowUp);
+    }
+
+    [Fact]
+    public void IntentAnalyzer_DoesNotTreatLongMessageAsFollowUp()
+    {
+        Assert.False(AsterIntentAnalyzer.IsShortFollowUp("давай создадим совершенно новый проект"));
+    }
+
+    [Fact]
+    public void MemoryCapture_StoresExplicitPreference()
+    {
+        var accepted = AsterMemoryService.TryBuildMemoryCandidate(
+            "Я предпочитаю работать с локальной моделью без облачных сервисов.",
+            out var category, out var fact, out var confidence);
+
+        Assert.True(accepted);
+        Assert.Equal("Предпочтения", category);
+        Assert.Contains("локальной моделью", fact);
+        Assert.Equal(0.82, confidence);
+    }
+
+    [Fact]
+    public void MemoryCapture_RejectsSensitiveAndQuestionMessages()
+    {
+        Assert.False(AsterMemoryService.TryBuildMemoryCandidate(
+            "Запомни мой пароль от аккаунта: example123", out _, out _, out _));
+        Assert.False(AsterMemoryService.TryBuildMemoryCandidate(
+            "Я предпочитаю локальную модель?", out _, out _, out _));
+    }
+
+    [Fact]
+    public void MemoryCapture_RecognizesCurrentProjectContext()
+    {
+        var accepted = AsterMemoryService.TryBuildMemoryCandidate(
+            "Сейчас работаю над проектом ASTER AI Workstation.",
+            out var category, out _, out _);
+
+        Assert.True(accepted);
+        Assert.Equal("Проекты", category);
+    }
+
+    [Fact]
+    public void MemoryRanking_PrioritizesRelatedMusicContext()
+    {
+        var now = DateTime.UtcNow;
+        var memories = new[]
+        {
+            new AsterMemoryEntry
+            {
+                Id = 1, Category = "Музыка", Fact = "Работаю с FL Studio и создаю MIDI-партии",
+                SourceWorkspace = "MUSIC", Confidence = 0.9, CreatedUtc = now,
+                UpdatedUtc = now, UseCount = 2
+            },
+            new AsterMemoryEntry
+            {
+                Id = 2, Category = "Проекты", Fact = "Разрабатываю сцену Unity для игры",
+                SourceWorkspace = "GAME", Confidence = 0.9, CreatedUtc = now,
+                UpdatedUtc = now, UseCount = 10
+            }
+        };
+
+        var ranked = AsterMemoryService.RankMemories(memories, "FL Studio MIDI", 6, "MUSIC", now);
+
+        Assert.Single(ranked);
+        Assert.Equal(1, ranked[0].Id);
+    }
+
+    [Fact]
+    public void MemoryRanking_DoesNotMatchOnlyPartialShortSubstrings()
+    {
+        var now = DateTime.UtcNow;
+        var memories = new[]
+        {
+            new AsterMemoryEntry
+            {
+                Id = 1, Category = "Технологии", Fact = "Кодировка интерфейса UTF-8",
+                SourceWorkspace = "CHAT", Confidence = 0.9, CreatedUtc = now,
+                UpdatedUtc = now
+            }
+        };
+
+        var ranked = AsterMemoryService.RankMemories(memories, "код", 6, "CHAT", now);
+
+        Assert.Empty(ranked);
+    }
+
+    [Fact]
+    public void MemoryRanking_UsesRepeatedlyHelpfulMemoriesAsTieBreaker()
+    {
+        var now = DateTime.UtcNow;
+        var memories = new[]
+        {
+            new AsterMemoryEntry
+            {
+                Id = 1, Category = "Проекты", Fact = "Мой проект ASTER",
+                SourceWorkspace = "CHAT", Confidence = 0.8, CreatedUtc = now,
+                UpdatedUtc = now, UseCount = 20, LastUsedUtc = now
+            },
+            new AsterMemoryEntry
+            {
+                Id = 2, Category = "Проекты", Fact = "Мой проект ASTER",
+                SourceWorkspace = "CHAT", Confidence = 0.8, CreatedUtc = now,
+                UpdatedUtc = now, UseCount = 0
+            }
+        };
+
+        var ranked = AsterMemoryService.RankMemories(memories, "проект ASTER", 6, "CHAT", now);
+
+        Assert.Equal(new long[] { 1, 2 }, ranked.Select(x => x.Id));
+    }
+
+    [Fact]
+    public void SemanticMemoryRanking_FindsMeaningWithoutSharedKeywords()
+    {
+        var now = DateTime.UtcNow;
+        var memories = new[]
+        {
+            new AsterMemoryEntry
+            {
+                Id = 7, Category = "Инструменты", Fact = "Работаю с FL Studio и создаю MIDI-партии",
+                SourceWorkspace = "MUSIC", Confidence = 0.9, CreatedUtc = now,
+                UpdatedUtc = now, EmbeddingModel = "nomic-embed-text",
+                EmbeddingJson = System.Text.Json.JsonSerializer.Serialize(new[] { 0.98f, 0.20f, 0.05f })
+            }
+        };
+
+        var ranked = AsterMemoryService.RankMemories(
+            memories, "какая у меня любимая среда?", 6, "CHAT", now,
+            new[] { 1.0f, 0.18f, 0.02f }, "nomic-embed-text");
+
+        Assert.Single(ranked);
+        Assert.Equal(7, ranked[0].Id);
+    }
+
+    [Fact]
+    public void SemanticMemoryRanking_IgnoresVectorsFromDifferentModels()
+    {
+        var now = DateTime.UtcNow;
+        var memories = new[]
+        {
+            new AsterMemoryEntry
+            {
+                Id = 8, Category = "Инструменты", Fact = "Работаю с FL Studio и MIDI",
+                SourceWorkspace = "MUSIC", Confidence = 0.9, CreatedUtc = now,
+                UpdatedUtc = now, EmbeddingModel = "another-model",
+                EmbeddingJson = System.Text.Json.JsonSerializer.Serialize(new[] { 1.0f, 0.0f })
+            }
+        };
+
+        var ranked = AsterMemoryService.RankMemories(
+            memories, "какая у меня любимая среда?", 6, "CHAT", now,
+            new[] { 1.0f, 0.0f }, "nomic-embed-text");
+
+        Assert.Empty(ranked);
+    }
+
+    [Fact]
+    public void SemanticMemory_CosineSimilarityHandlesDimensionsAndZeroVectors()
+    {
+        Assert.Equal(1.0, AsterMemoryService.CosineSimilarity(
+            new[] { 1.0f, 0.0f }, new[] { 2.0f, 0.0f }), 5);
+        Assert.Equal(0.0, AsterMemoryService.CosineSimilarity(
+            new[] { 1.0f, 0.0f }, new[] { 1.0f }), 5);
+        Assert.Equal(0.0, AsterMemoryService.CosineSimilarity(
+            new[] { 0.0f, 0.0f }, new[] { 1.0f, 0.0f }), 5);
+    }
+
+    [Fact]
+    public void FollowUpWithoutPriorContext_RemainsDirect()
+    {
+        var guidance = AsterTaskPlanner.BuildGuidance("CHAT", "давай");
+
+        Assert.Contains("ПРЯМОЙ ОТВЕТ", guidance);
+        Assert.DoesNotContain("КОНТЕКСТ ПРОДОЛЖЕНИЯ", guidance);
+    }
+
+    [Fact]
+    public void MemoryCurator_AcceptsOnlyFactsBackedByExactUserEvidence()
+    {
+        var source = "Я предпочитаю работать только с локальными моделями на своём компьютере.";
+        var response = """
+            {"facts":[
+              {"category":"Предпочтения","fact":"Я предпочитаю локальные модели на своём компьютере","evidence":"работать только с локальными моделями на своём компьютере","confidence":0.91,"replaces_id":null},
+              {"category":"Проекты","fact":"Пользователь разрабатывает ASTER","evidence":"Пользователь разрабатывает ASTER","confidence":0.99,"replaces_id":null}
+            ]}
+            """;
+
+        var parsed = AsterMemoryCurator.ParseCandidates(response, source, Array.Empty<AsterMemoryEntry>());
+
+        Assert.Single(parsed);
+        Assert.Equal("Предпочтения", parsed[0].Category);
+    }
+
+    [Fact]
+    public void MemoryCurator_RejectsSensitiveContentAndUnverifiedEvidence()
+    {
+        var source = "Мой пароль от аккаунта: very-secret-password";
+        var response = """
+            {"facts":[{"category":"Важное","fact":"Пароль пользователя","evidence":"very-secret-password","confidence":0.99,"replaces_id":null}]}
+            """;
+
+        Assert.Empty(AsterMemoryCurator.ParseCandidates(response, source, Array.Empty<AsterMemoryEntry>()));
+
+        var safeSource = "Я предпочитаю локальные модели для работы.";
+        var inventedEvidence = """
+            {"facts":[{"category":"Предпочтения","fact":"Люблю облачные модели","evidence":"я обожаю облачные модели","confidence":0.99,"replaces_id":null}]}
+            """;
+        Assert.Empty(AsterMemoryCurator.ParseCandidates(inventedEvidence, safeSource, Array.Empty<AsterMemoryEntry>()));
+    }
+
+    [Fact]
+    public void MemoryCurator_OnlyAllowsReplacementOfKnownActiveFactInSameCategory()
+    {
+        var existing = new[]
+        {
+            new AsterMemoryEntry { Id = 42, Category = "Предпочтения", Fact = "Предпочитаю облачные модели", Status = "active" },
+            new AsterMemoryEntry { Id = 43, Category = "Проекты", Fact = "Старый проект", Status = "active" }
+        };
+        var source = "Теперь я предпочитаю только локальные модели.";
+        var response = """
+            {"facts":[
+              {"category":"Предпочтения","fact":"Теперь предпочитаю только локальные модели","evidence":"я предпочитаю только локальные модели","confidence":0.9,"replaces_id":42},
+              {"category":"Предпочтения","fact":"Новая запись","evidence":"я предпочитаю только локальные модели","confidence":0.9,"replaces_id":43}
+            ]}
+            """;
+
+        var parsed = AsterMemoryCurator.ParseCandidates(response, source, existing);
+
+        Assert.Equal(2, parsed.Count);
+        Assert.Equal(42, parsed[0].ReplacesId);
+        Assert.Null(parsed[1].ReplacesId);
+    }
+
+    [Fact]
+    public void MemoryCuration_MergesOnlyVerySimilarFactsInSameCategoryAndModel()
+    {
+        var memories = new[]
+        {
+            new AsterMemoryEntry
+            {
+                Id = 10, Category = "Предпочтения", Fact = "Предпочитаю локальную модель",
+                Status = "active", EmbeddingModel = "nomic-embed-text",
+                EmbeddingJson = "[1,0]"
+            },
+            new AsterMemoryEntry
+            {
+                Id = 11, Category = "Проекты", Fact = "Работаю над проектом",
+                Status = "active", EmbeddingModel = "nomic-embed-text",
+                EmbeddingJson = "[1,0]"
+            },
+            new AsterMemoryEntry
+            {
+                Id = 12, Category = "Предпочтения", Fact = "Старый вектор из другой модели",
+                Status = "active", EmbeddingModel = "other-model",
+                EmbeddingJson = "[1,0]"
+            },
+            new AsterMemoryEntry
+            {
+                Id = 13, Category = "Предпочтения", Fact = "Устаревшая запись",
+                Status = "superseded", EmbeddingModel = "nomic-embed-text",
+                EmbeddingJson = "[1,0]"
+            }
+        };
+
+        var match = AsterMemoryService.FindSemanticDuplicateId(
+            memories, "Предпочтения", new float[] { 1, 0 }, "nomic-embed-text");
+
+        Assert.Equal(10, match);
+    }
+
+    [Fact]
+    public void MemoryCuration_DoesNotMergeWeakOrCrossCategoryMatches()
+    {
+        var memories = new[]
+        {
+            new AsterMemoryEntry
+            {
+                Id = 20, Category = "Проекты", Fact = "Проект",
+                Status = "active", EmbeddingModel = "nomic-embed-text",
+                EmbeddingJson = "[1,0]"
+            }
+        };
+
+        Assert.Null(AsterMemoryService.FindSemanticDuplicateId(
+            memories, "Предпочтения", new float[] { 0, 1 }, "nomic-embed-text"));
+    }
+}
