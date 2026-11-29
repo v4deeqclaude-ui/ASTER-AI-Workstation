@@ -44,7 +44,7 @@ public sealed class AsterCreativeIntelligenceServiceTests
 
         Assert.Contains("имена и размеры файлов", guidance, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("Blender MCP", guidance, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("не является разрешением", guidance, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("Сначала используй безопасное чтение", guidance, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
