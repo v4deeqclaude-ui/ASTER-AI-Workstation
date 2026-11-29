@@ -10,7 +10,7 @@ namespace ASTER.Workstation.App;
 /// </summary>
 public static class OllamaEmbeddingClient
 {
-    private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(45) };
+    private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(20) };
 
     public static async Task<float[]> GetEmbeddingAsync(
         string endpoint,
