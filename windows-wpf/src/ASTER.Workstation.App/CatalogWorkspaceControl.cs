@@ -261,7 +261,7 @@ public sealed class CatalogWorkspaceControl : UserControl
         var dialog = new OpenFileDialog
         {
             Title = "Выбери файлы для каталога SKILL",
-            Filter = "Поддерживаемые файлы|*.txt;*.md;*.pdf;*.doc;*.docx;*.json;*.xml;*.cs;*.py;*.js;*.xaml;*.exe|Все файлы (*.*)|*.*",
+            Filter = "Файлы инструкций SKILL (*.txt;*.md)|*.txt;*.md",
             Multiselect = true, CheckFileExists = true
         };
         if (dialog.ShowDialog(Window.GetWindow(this)) != true) return;
@@ -273,7 +273,7 @@ public sealed class CatalogWorkspaceControl : UserControl
         }
         WriteEntries(entries);
         Refresh();
-        MessageBox.Show(Window.GetWindow(this), "Файлы добавлены в каталог SKILL. ASTER сохранила их названия и пути. Файлы .exe не запускаются автоматически.", "ASTER — SKILL", MessageBoxButton.OK, MessageBoxImage.Information);
+        MessageBox.Show(Window.GetWindow(this), "Файлы инструкций добавлены в каталог SKILL. ASTER использует содержимое .md и .txt как ограниченные инструкции и не запускает файлы.", "ASTER — SKILL", MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
     private void AddDesktopApp()
