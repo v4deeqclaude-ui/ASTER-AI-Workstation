@@ -7,10 +7,12 @@ namespace ASTER.Workstation.Data.Database;
 public sealed class SqliteDatabase
 {
     private readonly string? _databaseFile;
+    private readonly bool _pooling;
 
-    public SqliteDatabase(string? databaseFile = null)
+    public SqliteDatabase(string? databaseFile = null, bool pooling = true)
     {
         _databaseFile = string.IsNullOrWhiteSpace(databaseFile) ? null : Path.GetFullPath(databaseFile);
+        _pooling = pooling;
     }
 
     public SqliteConnection CreateConnection()
@@ -33,7 +35,8 @@ public sealed class SqliteDatabase
         {
             DataSource = databaseFile,
             ForeignKeys = true,
-            Mode = SqliteOpenMode.ReadWriteCreate
+            Mode = SqliteOpenMode.ReadWriteCreate,
+            Pooling = _pooling
         };
         return new SqliteConnection(builder.ToString());
     }
