@@ -14,7 +14,8 @@ public static class AsterIntelligenceService
         string? workspaceInstructions,
         IReadOnlyList<AsterMemoryEntry> memories,
         string userMessage,
-        string? priorUserMessage = null)
+        string? priorUserMessage = null,
+        string? priorAssistantContext = null)
     {
         var prompt = new StringBuilder();
 
@@ -50,6 +51,13 @@ public static class AsterIntelligenceService
             prompt.AppendLine("ПОСЛЕДНЯЯ СОДЕРЖАТЕЛЬНАЯ ПРОСЬБА ПЕРЕД ТЕКУЩИМ СООБЩЕНИЕМ:");
             prompt.AppendLine(priorUserMessage.Trim());
             prompt.AppendLine("Используй её как контекст, если текущее сообщение является продолжением. Текущее прямое указание всегда главнее.");
+        }
+        if (!string.IsNullOrWhiteSpace(priorAssistantContext))
+        {
+            prompt.AppendLine();
+            prompt.AppendLine("ПРЕДЫДУЩИЙ ОТВЕТ ASTER, НА КОТОРЫЙ РЕАГИРУЕТ ПОЛЬЗОВАТЕЛЬ:");
+            prompt.AppendLine(priorAssistantContext.Trim());
+            prompt.AppendLine("Текущее короткое сообщение — ответ на вопрос или предложение из предыдущего ответа. Продолжи именно эту задачу; учитывай отрицательный ответ или отказ, если пользователь написал «нет» или аналогичное уточнение.");
         }
         prompt.AppendLine();
         prompt.AppendLine(AsterTaskPlanner.BuildGuidance(workspaceKey, userMessage, priorUserMessage));
