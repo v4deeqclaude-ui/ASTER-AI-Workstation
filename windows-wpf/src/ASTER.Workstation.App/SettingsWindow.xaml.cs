@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Diagnostics;
 using ASTER.Workstation.Core.Services;
 
 namespace ASTER.Workstation.App;
@@ -15,6 +16,62 @@ public partial class SettingsWindow : Window
         LocalAiStatusText.Text = "Локальный ИИ ещё не проверен.";
         ConnectStatusText.Text = "Нажми «Проверить» или запусти встроенный коннектор.";
         AddConsoleLine("Открыты настройки Ollama и ASTER Connect.");
+        Loaded += SettingsWindow_Loaded;
+    }
+
+    private async void SettingsWindow_Loaded(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var login = await GitHubDeviceFlowClient.GetUserLoginAsync();
+            GitHubAuthStatusText.Text = "GitHub подключён: " + login;
+            AddConsoleLine("Найдена сохранённая авторизация GitHub: " + login);
+        }
+        catch { GitHubAuthStatusText.Text = "GitHub не подключён."; }
+    }
+
+    private CancellationTokenSource? _githubAuthCancellation;
+
+    private async void ConnectGitHub_Click(object sender, RoutedEventArgs e)
+    {
+        ConnectGitHubButton.IsEnabled = false;
+        _githubAuthCancellation?.Cancel();
+        _githubAuthCancellation?.Dispose();
+        _githubAuthCancellation = new CancellationTokenSource();
+        var cancellationToken = _githubAuthCancellation.Token;
+        try
+        {
+            GitHubAuthStatusText.Text = "Запрашиваем код подтверждения у GitHub…";
+            var authorization = await GitHubDeviceFlowClient.BeginAsync(cancellationToken);
+            GitHubDeviceCodeText.Text = authorization.UserCode;
+            GitHubAuthStatusText.Text = "Введи код на открывшейся странице GitHub. Окно ASTER оставь открытым.";
+            AddConsoleLine("Получен код Device Flow. Открываем страницу подтверждения GitHub.");
+            Process.Start(new ProcessStartInfo(authorization.VerificationUri) { UseShellExecute = true });
+            var login = await GitHubDeviceFlowClient.CompleteAsync(authorization,
+                message => Dispatcher.Invoke(() => GitHubAuthStatusText.Text = message), cancellationToken);
+            GitHubAuthStatusText.Text = "GitHub успешно подключён: " + login;
+            GitHubDeviceCodeText.Text = "";
+            AddConsoleLine("GitHub авторизован: " + login + ". Токен защищён хранилищем Windows DPAPI.");
+            WorkspaceActivityLog.Write("GITHUB", "Успешная авторизация GitHub Device Flow.");
+        }
+        catch (OperationCanceledException) { GitHubAuthStatusText.Text = "Подключение GitHub отменено."; }
+        catch (Exception ex)
+        {
+            GitHubAuthStatusText.Text = "Не удалось подключить GitHub: " + ex.Message;
+            AddConsoleLine("Ошибка авторизации GitHub: " + ex.Message);
+            GitHubDeviceCodeText.Text = "";
+        }
+        finally { ConnectGitHubButton.IsEnabled = true; }
+    }
+
+    private void DisconnectGitHub_Click(object sender, RoutedEventArgs e)
+    {
+        _githubAuthCancellation?.Cancel();
+        GitHubDeviceFlowClient.Disconnect();
+        GitHubDeviceCodeText.Text = "";
+        GitHubAuthStatusText.Text = "GitHub отключён на этом компьютере.";
+        AddConsoleLine("Локальная авторизация GitHub удалена.");
+        WorkspaceActivityLog.Write("GITHUB", "Пользователь отключил GitHub.");
     }
 
     private void AddConsoleLine(string line)
