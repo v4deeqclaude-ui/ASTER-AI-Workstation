@@ -119,6 +119,85 @@ public sealed class AsterAutonomousTaskEngineTests
         }
     }
 
+    [Fact]
+    public async Task ResumeTaskAsync_DoesNotClearBlockedOrFailedStates()
+    {
+        var databasePath = Path.Combine(Path.GetTempPath(), $"aster-task-resume-state-{Guid.NewGuid():N}.db");
+        try
+        {
+            var database = new SqliteDatabase(databasePath);
+            await database.InitializeAsync();
+
+            var blockedTask = await AsterTaskExecutionService.StartAsync(database, "CHAT", "Проверь проект.");
+            await AsterTaskExecutionService.SavePlanAsync(database, blockedTask, new[] { "Проверить проект" });
+            await AsterTaskExecutionService.RecordActionAsync(
+                database, blockedTask,
+                new AsterTaskActionEvent("project.inspect", "FAILED", "Инструмент завершился ошибкой."));
+            await AsterTaskExecutionService.ResumeTaskAsync(database, blockedTask);
+            var blocked = await AsterTaskExecutionService.GetLatestActiveAsync(database, "CHAT");
+            Assert.NotNull(blocked);
+            Assert.Equal("Blocked", blocked!.Status);
+
+            await AsterTaskExecutionService.MarkFailedAsync(database, blockedTask, "Требуется ручное вмешательство.");
+            await AsterTaskExecutionService.ResumeTaskAsync(database, blockedTask);
+            var failed = await AsterTaskExecutionService.GetLatestActiveAsync(database, "CHAT");
+            Assert.NotNull(failed);
+            Assert.Equal("Failed", failed!.Status);
+        }
+        finally
+        {
+            DeleteDatabaseFiles(databasePath);
+        }
+    }
+
+    [Fact]
+    public async Task UpdateStepStatusAsync_NormalizesCaseAndKeepsTaskAndStepConsistent()
+    {
+        var databasePath = Path.Combine(Path.GetTempPath(), $"aster-task-status-case-{Guid.NewGuid():N}.db");
+        try
+        {
+            var database = new SqliteDatabase(databasePath);
+            await database.InitializeAsync();
+            var taskId = await AsterTaskExecutionService.StartAsync(database, "CHAT", "Проверь проект.");
+            await AsterTaskExecutionService.SavePlanAsync(database, taskId, new[] { "Проверить проект" });
+
+            await AsterTaskExecutionService.UpdateStepStatusAsync(database, taskId, 1, "blocked", "Инструмент недоступен.");
+
+            var snapshot = await AsterTaskExecutionService.GetLatestActiveAsync(database, "CHAT");
+            Assert.NotNull(snapshot);
+            Assert.Equal("Blocked", snapshot!.Status);
+            var details = await AsterTaskExecutionService.GetLatestActiveDetailsAsync(database, "CHAT");
+            Assert.NotNull(details);
+            Assert.Equal("Blocked", Assert.Single(details!.Steps).Status);
+        }
+        finally
+        {
+            DeleteDatabaseFiles(databasePath);
+        }
+    }
+
+    [Fact]
+    public async Task TryCompleteTaskAsync_DoesNotConvertFailedTaskToCompleted()
+    {
+        var databasePath = Path.Combine(Path.GetTempPath(), $"aster-task-failed-completion-{Guid.NewGuid():N}.db");
+        try
+        {
+            var database = new SqliteDatabase(databasePath);
+            await database.InitializeAsync();
+            var taskId = await AsterTaskExecutionService.StartAsync(database, "CHAT", "Выполни проверку.");
+            await AsterTaskExecutionService.MarkFailedAsync(database, taskId, "Не удалось выполнить проверку.");
+
+            Assert.False(await AsterTaskExecutionService.TryCompleteTaskAsync(database, taskId));
+            var snapshot = await AsterTaskExecutionService.GetLatestAsync(database, "CHAT");
+            Assert.NotNull(snapshot);
+            Assert.Equal("Failed", snapshot!.Status);
+        }
+        finally
+        {
+            DeleteDatabaseFiles(databasePath);
+        }
+    }
+
     [Theory]
     [InlineData("Задача выполнена", true)]
     [InlineData("Подтверждаю выполнение", true)]
