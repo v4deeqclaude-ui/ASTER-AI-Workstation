@@ -117,6 +117,31 @@ public sealed class MusicWorkspaceControl : UserControl
         };
         buttons.Children.Add(rhythmButton);
 
+        var motifButton = MakeButton("MIDI-мотив", "#21445C", "#EAF7FC");
+        motifButton.Margin = new Thickness(6, 0, 0, 0);
+        motifButton.Click += (_, _) =>
+        {
+            var approved = MessageBox.Show(Window.GetWindow(this),
+                "ASTER создаст короткий MIDI-мотив из 8 нот в текущем паттерне выбранного инструментального канала. Существующие шаги не будут очищаться. Продолжить?",
+                "ASTER Music — создание MIDI-мотива", MessageBoxButton.YesNo, MessageBoxImage.Question);
+            if (approved == MessageBoxResult.Yes)
+            {
+                var notes = new[]
+                {
+                    new { step = 0, pitch = 36, velocity = 108 },
+                    new { step = 2, pitch = 36, velocity = 88 },
+                    new { step = 4, pitch = 43, velocity = 100 },
+                    new { step = 6, pitch = 36, velocity = 88 },
+                    new { step = 8, pitch = 31, velocity = 108 },
+                    new { step = 10, pitch = 31, velocity = 88 },
+                    new { step = 12, pitch = 38, velocity = 100 },
+                    new { step = 14, pitch = 31, velocity = 88 }
+                };
+                SendBridgeCommand("add_notes", new { notes });
+            }
+        };
+        buttons.Children.Add(motifButton);
+
         Grid.SetColumn(buttons, 1); cardGrid.Children.Add(buttons);
         root.Children.Add(connectionCard);
 
