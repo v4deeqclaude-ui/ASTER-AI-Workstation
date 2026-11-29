@@ -61,6 +61,16 @@ public sealed class AsterConversationContextServiceTests
     }
 
     [Fact]
+    public void NegativeFollowUp_DoesNotCreateAnExecutionTask()
+    {
+        var analysis = AsterReasoningService.Analyze("CHAT", "нет, не нужно");
+
+        Assert.False(analysis.RequiresPlan);
+        Assert.False(analysis.RequiresVerification);
+        Assert.False(analysis.RequiresApproval);
+    }
+
+    [Fact]
     public void Analyze_DoesNotReuseCompletedRequestWithoutAnInvitation()
     {
         var history = new List<(string Role, string Content)>
