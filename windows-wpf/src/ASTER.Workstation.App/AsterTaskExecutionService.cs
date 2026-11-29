@@ -159,13 +159,40 @@ public static class AsterTaskExecutionService
             await insert.ExecuteNonQueryAsync(cancellationToken);
         }
 
-        var taskStatus = action.Status switch
+        var actionStatus = (action.Status ?? "").ToUpperInvariant();
+        var taskStatus = actionStatus switch
         {
             "NOT_EXECUTED" => "AwaitingApproval",
             "FAILED" => "Blocked",
-            "UNVERIFIED" or "RESPONSE_RECEIVED" => "AwaitingVerification",
+            "VERIFIED" or "USER_VERIFIED" => "InProgress",
             _ => "AwaitingVerification"
         };
+        var stepStatus = actionStatus switch
+        {
+            "NOT_EXECUTED" => "AwaitingApproval",
+            "FAILED" => "Blocked",
+            "VERIFIED" or "USER_VERIFIED" => "Completed",
+            _ => "AwaitingVerification"
+        };
+        await using (var updateStep = connection.CreateCommand())
+        {
+            updateStep.Transaction = transaction;
+            updateStep.CommandText = """
+                UPDATE AsterTaskSteps
+                SET Status = $stepStatus, Result = $result, UpdatedUtc = $now
+                WHERE Id = (
+                    SELECT Id FROM AsterTaskSteps
+                    WHERE TaskId = $taskId AND Status NOT IN ('Completed', 'Skipped', 'Blocked')
+                    ORDER BY Position LIMIT 1
+                );
+                """;
+            updateStep.Parameters.AddWithValue("$taskId", taskId);
+            updateStep.Parameters.AddWithValue("$stepStatus", stepStatus);
+            updateStep.Parameters.AddWithValue("$result", SanitizeStoredText(action.Summary, 500));
+            updateStep.Parameters.AddWithValue("$now", now);
+            await updateStep.ExecuteNonQueryAsync(cancellationToken);
+        }
+
         await using (var update = connection.CreateCommand())
         {
             update.Transaction = transaction;
@@ -173,9 +200,10 @@ public static class AsterTaskExecutionService
                 UPDATE AsterTaskRuns
                 SET Status = CASE
                     WHEN Status = 'Blocked' THEN 'Blocked'
-                    WHEN Status = 'AwaitingApproval' THEN 'AwaitingApproval'
+                    WHEN Status = 'AwaitingApproval' AND $status <> 'InProgress' THEN 'AwaitingApproval'
                     WHEN $status = 'Blocked' THEN 'Blocked'
                     WHEN $status = 'AwaitingApproval' THEN 'AwaitingApproval'
+                    WHEN $status = 'InProgress' THEN 'InProgress'
                     ELSE 'AwaitingVerification'
                 END,
                 UpdatedUtc = $now
@@ -187,6 +215,9 @@ public static class AsterTaskExecutionService
             await update.ExecuteNonQueryAsync(cancellationToken);
         }
         transaction.Commit();
+
+        if (actionStatus is "VERIFIED" or "USER_VERIFIED")
+            await TryCompleteTaskAsync(database, taskId, cancellationToken);
     }
 
     public static async Task FinalizeResponseAsync(
