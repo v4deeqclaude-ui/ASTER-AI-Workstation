@@ -210,5 +210,16 @@ public sealed class SqliteDatabase
             await migrateMemories.ExecuteNonQueryAsync(cancellationToken);
         }
 
+        await using (var memoryIndexes = connection.CreateCommand())
+        {
+            memoryIndexes.CommandText = """
+                CREATE INDEX IF NOT EXISTS IX_AsterMemories_Status_UpdatedUtc
+                    ON AsterMemories(Status, UpdatedUtc DESC);
+                CREATE INDEX IF NOT EXISTS IX_AsterMemories_Category_Status_UpdatedUtc
+                    ON AsterMemories(Category, Status, UpdatedUtc DESC);
+                """;
+            await memoryIndexes.ExecuteNonQueryAsync(cancellationToken);
+        }
+
     }
 }

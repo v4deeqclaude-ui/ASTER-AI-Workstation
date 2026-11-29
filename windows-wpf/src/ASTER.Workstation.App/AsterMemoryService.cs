@@ -252,12 +252,53 @@ public static class AsterMemoryService
         return items;
     }
 
+    public static async Task<List<AsterMemoryEntry>> GetActiveAsync(SqliteDatabase database)
+    {
+        var items = new List<AsterMemoryEntry>();
+        await using var connection = database.CreateConnection();
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT Id, Category, Fact, SourceWorkspace, Confidence, CreatedUtc, UpdatedUtc,
+                   UseCount, LastUsedUtc, EmbeddingJson, EmbeddingModel, SourceExcerpt, Status, SupersedesId
+            FROM AsterMemories
+            WHERE Status = 'active'
+            ORDER BY UpdatedUtc DESC;
+            """;
+        await using var reader = await command.ExecuteReaderAsync();
+        while (await reader.ReadAsync()) items.Add(ReadEntry(reader));
+        return items;
+    }
+
+    public static async Task<List<AsterMemoryEntry>> GetByCategoryAsync(
+        SqliteDatabase database, string category, int limit = 10, string status = "active")
+    {
+        var items = new List<AsterMemoryEntry>();
+        await using var connection = database.CreateConnection();
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT Id, Category, Fact, SourceWorkspace, Confidence, CreatedUtc, UpdatedUtc,
+                   UseCount, LastUsedUtc, EmbeddingJson, EmbeddingModel, SourceExcerpt, Status, SupersedesId
+            FROM AsterMemories
+            WHERE Category = $category AND Status = $status
+            ORDER BY UpdatedUtc DESC
+            LIMIT $limit;
+            """;
+        command.Parameters.AddWithValue("$category", category);
+        command.Parameters.AddWithValue("$status", status);
+        command.Parameters.AddWithValue("$limit", Math.Clamp(limit, 1, 100));
+        await using var reader = await command.ExecuteReaderAsync();
+        while (await reader.ReadAsync()) items.Add(ReadEntry(reader));
+        return items;
+    }
+
     public static async Task<List<AsterMemoryEntry>> SearchAsync(
         SqliteDatabase database, string query, int limit = 6, string? workspace = null,
         float[]? queryEmbedding = null, string? embeddingModel = null)
     {
-        var all = await GetAllAsync(database);
-        return RankMemories(all, query, limit, workspace, queryEmbedding: queryEmbedding, embeddingModel: embeddingModel);
+        var active = await GetActiveAsync(database);
+        return RankMemories(active, query, limit, workspace, queryEmbedding: queryEmbedding, embeddingModel: embeddingModel);
     }
 
     public static List<AsterMemoryEntry> RankMemories(

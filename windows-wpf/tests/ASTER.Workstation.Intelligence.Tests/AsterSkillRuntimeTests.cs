@@ -1,3 +1,4 @@
+using System.IO;
 using ASTER.Workstation.App;
 using Xunit;
 
@@ -136,4 +137,39 @@ public sealed class AsterSkillRuntimeTests
         Assert.Contains("Создавай MIDI-партии", context);
         Assert.DoesNotContain("UNITY_PRIVATE_MARKER", context);
     }
+
+    [Fact]
+    public void BuildContext_RefreshesCachedSkillFileWhenItChanges()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"aster-skill-cache-{Guid.NewGuid():N}.md");
+        try
+        {
+            File.WriteAllText(path, "FIRST_SKILL_CACHE_MARKER");
+            var entries = new[]
+            {
+                new CatalogEntry
+                {
+                    Name = "FL Studio music",
+                    Description = "Music production and MIDI",
+                    Details = path,
+                    EntryType = "skill-file"
+                }
+            };
+
+            var first = AsterSkillRuntime.BuildContext(entries, "Create MIDI in FL Studio", "MUSIC");
+            Assert.Contains("FIRST_SKILL_CACHE_MARKER", first);
+
+            File.WriteAllText(path, "SECOND_SKILL_CACHE_MARKER_WITH_CHANGED_CONTENT");
+            File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddSeconds(2));
+
+            var second = AsterSkillRuntime.BuildContext(entries, "Create MIDI in FL Studio", "MUSIC");
+            Assert.Contains("SECOND_SKILL_CACHE_MARKER", second);
+            Assert.DoesNotContain("FIRST_SKILL_CACHE_MARKER", second);
+        }
+        finally
+        {
+            if (File.Exists(path)) File.Delete(path);
+        }
+    }
+
 }
