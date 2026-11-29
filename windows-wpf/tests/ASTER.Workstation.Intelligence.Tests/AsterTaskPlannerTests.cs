@@ -675,4 +675,43 @@ public sealed class AsterTaskPlannerTests
         Assert.Contains("не подтверждено результатом инструмента", request);
         Assert.Contains("Верни только исправленный ответ", request);
     }
+
+
+    [Fact]
+    public void FlStudioBridge_ParsesOnlyMatchingSuccessfulCommandAcknowledgement()
+    {
+        const string json = """{"id":"command-123","ok":true,"message":"Темп установлен и проверен."}""";
+
+        Assert.True(FlStudioConnectorService.TryParseBridgeResult(json, "command-123", out var result));
+        Assert.True(result.ResponseReceived);
+        Assert.True(result.Succeeded);
+        Assert.Equal("Темп установлен и проверен.", result.Message);
+    }
+
+    [Fact]
+    public void FlStudioBridge_RejectsStaleCommandAcknowledgements()
+    {
+        const string json = """{"id":"old-command","ok":true,"message":"Старый ответ"}""";
+
+        Assert.False(FlStudioConnectorService.TryParseBridgeResult(json, "new-command", out var result));
+        Assert.False(result.ResponseReceived);
+    }
+
+    [Fact]
+    public void FlStudioBridge_ReportsScriptErrorsWithoutTreatingThemAsSuccess()
+    {
+        const string json = """{"id":"command-456","ok":false,"message":"Канал не выбран."}""";
+
+        Assert.True(FlStudioConnectorService.TryParseBridgeResult(json, "command-456", out var result));
+        Assert.True(result.ResponseReceived);
+        Assert.False(result.Succeeded);
+        Assert.Equal("Канал не выбран.", result.Message);
+    }
+
+    [Fact]
+    public void FlStudioBridge_IgnoresMalformedResultJson()
+    {
+        Assert.False(FlStudioConnectorService.TryParseBridgeResult("{not-json", "command", out var result));
+        Assert.False(result.ResponseReceived);
+    }
 }
