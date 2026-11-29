@@ -352,11 +352,15 @@ public partial class ChatWindow : UserControl
                     await AsterTaskExecutionService.SavePlanAsync(
                         _database, musicTaskId,
                         AsterTaskExecutionService.ExtractPlanSteps(directResponse, taskAnalysis.Goal));
-                    var musicActionStatus = directResponse.StartsWith("Не удалось", StringComparison.OrdinalIgnoreCase)
-                        ? "FAILED"
-                        : directResponse.Contains("отменено", StringComparison.OrdinalIgnoreCase)
-                            ? "NOT_EXECUTED"
-                            : "UNVERIFIED";
+                    var musicActionStatus =
+                        directResponse.StartsWith("Не удалось", StringComparison.OrdinalIgnoreCase) ||
+                        directResponse.StartsWith("FL Studio вернула ошибку", StringComparison.OrdinalIgnoreCase)
+                            ? "FAILED"
+                            : directResponse.Contains("отменено", StringComparison.OrdinalIgnoreCase)
+                                ? "NOT_EXECUTED"
+                                : directResponse.StartsWith("FL Studio подтвердила", StringComparison.OrdinalIgnoreCase)
+                                    ? "RESPONSE_RECEIVED"
+                                    : "UNVERIFIED";
                     var musicActionSummary = musicActionStatus switch
                     {
                         "FAILED" => "Передача команды в FL Studio завершилась ошибкой.",
