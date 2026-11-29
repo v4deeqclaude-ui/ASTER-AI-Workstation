@@ -16,6 +16,9 @@ public sealed class AsterMemoryEntry
     public DateTime? LastUsedUtc { get; set; }
     public string? EmbeddingJson { get; set; }
     public string? EmbeddingModel { get; set; }
+    public string? SourceExcerpt { get; set; }
+    public string Status { get; set; } = "active";
+    public long? SupersedesId { get; set; }
     public string DisplayText => $"[{Category}] {Fact}";
 }
 
@@ -107,13 +110,82 @@ public static class AsterMemoryService
         await command.ExecuteNonQueryAsync();
     }
 
+    public static async Task UpsertCuratedAsync(
+        SqliteDatabase database,
+        string category,
+        string fact,
+        string sourceExcerpt,
+        string workspace,
+        double confidence,
+        long? supersedesId,
+        float[]? embedding = null,
+        string? embeddingModel = null)
+    {
+        if (string.IsNullOrWhiteSpace(fact) || string.IsNullOrWhiteSpace(sourceExcerpt))
+            return;
+
+        var normalized = Regex.Replace(fact.Trim().ToLowerInvariant(), @"\s+", " ");
+        var now = DateTime.UtcNow.ToString("O");
+        await using var connection = database.CreateConnection();
+        await connection.OpenAsync();
+        await using var transaction = await connection.BeginTransactionAsync();
+
+        if (supersedesId.HasValue)
+        {
+            await using var supersede = connection.CreateCommand();
+            supersede.Transaction = (Microsoft.Data.Sqlite.SqliteTransaction)transaction;
+            supersede.CommandText = """
+                UPDATE AsterMemories
+                SET Status='superseded', UpdatedUtc=$now
+                WHERE Id=$id AND Status='active' AND Category=$category;
+                """;
+            supersede.Parameters.AddWithValue("$now", now);
+            supersede.Parameters.AddWithValue("$id", supersedesId.Value);
+            supersede.Parameters.AddWithValue("$category", category);
+            await supersede.ExecuteNonQueryAsync();
+        }
+
+        await using var command = connection.CreateCommand();
+        command.Transaction = (Microsoft.Data.Sqlite.SqliteTransaction)transaction;
+        command.CommandText = """
+            INSERT INTO AsterMemories
+                (Category, Fact, NormalizedFact, SourceWorkspace, Confidence, CreatedUtc, UpdatedUtc,
+                 EmbeddingJson, EmbeddingModel, SourceExcerpt, Status, SupersedesId)
+            VALUES
+                ($category, $fact, $normalized, $workspace, $confidence, $now, $now,
+                 $embedding, $embeddingModel, $excerpt, 'active', $supersedesId)
+            ON CONFLICT(NormalizedFact) DO UPDATE SET
+                Category=excluded.Category,
+                Fact=excluded.Fact,
+                UpdatedUtc=excluded.UpdatedUtc,
+                Confidence=MAX(AsterMemories.Confidence, excluded.Confidence),
+                SourceWorkspace=excluded.SourceWorkspace,
+                SourceExcerpt=excluded.SourceExcerpt,
+                Status='active',
+                EmbeddingJson=COALESCE(excluded.EmbeddingJson, AsterMemories.EmbeddingJson),
+                EmbeddingModel=COALESCE(excluded.EmbeddingModel, AsterMemories.EmbeddingModel);
+            """;
+        command.Parameters.AddWithValue("$category", category);
+        command.Parameters.AddWithValue("$fact", fact.Trim());
+        command.Parameters.AddWithValue("$normalized", normalized);
+        command.Parameters.AddWithValue("$workspace", workspace);
+        command.Parameters.AddWithValue("$confidence", Math.Clamp(confidence, 0.65, 0.98));
+        command.Parameters.AddWithValue("$now", now);
+        command.Parameters.AddWithValue("$embedding", embedding is { Length: > 0 } ? System.Text.Json.JsonSerializer.Serialize(embedding) : DBNull.Value);
+        command.Parameters.AddWithValue("$embeddingModel", embedding is { Length: > 0 } ? (object)(embeddingModel ?? "") : DBNull.Value);
+        command.Parameters.AddWithValue("$excerpt", sourceExcerpt.Trim());
+        command.Parameters.AddWithValue("$supersedesId", supersedesId.HasValue ? supersedesId.Value : DBNull.Value);
+        await command.ExecuteNonQueryAsync();
+        await transaction.CommitAsync();
+    }
+
     public static async Task<List<AsterMemoryEntry>> GetAllAsync(SqliteDatabase database)
     {
         var items = new List<AsterMemoryEntry>();
         await using var connection = database.CreateConnection();
         await connection.OpenAsync();
         await using var command = connection.CreateCommand();
-        command.CommandText = "SELECT Id, Category, Fact, SourceWorkspace, Confidence, CreatedUtc, UpdatedUtc, UseCount, LastUsedUtc, EmbeddingJson, EmbeddingModel FROM AsterMemories ORDER BY UpdatedUtc DESC;";
+        command.CommandText = "SELECT Id, Category, Fact, SourceWorkspace, Confidence, CreatedUtc, UpdatedUtc, UseCount, LastUsedUtc, EmbeddingJson, EmbeddingModel, SourceExcerpt, Status, SupersedesId FROM AsterMemories ORDER BY UpdatedUtc DESC;";
         await using var reader = await command.ExecuteReaderAsync();
         while (await reader.ReadAsync()) items.Add(ReadEntry(reader));
         return items;
@@ -147,7 +219,7 @@ public static class AsterMemoryService
         var expandedTerms = ExpandRelatedTerms(queryTerms);
         var now = nowUtc ?? DateTime.UtcNow;
 
-        return memories.Select(entry =>
+        return memories.Where(entry => string.Equals(entry.Status, "active", StringComparison.OrdinalIgnoreCase)).Select(entry =>
             {
                 var fact = entry.Fact.ToLowerInvariant();
                 var category = entry.Category.ToLowerInvariant();
@@ -274,7 +346,7 @@ public static class AsterMemoryService
     {
         if (string.IsNullOrWhiteSpace(embeddingModel)) return 0;
         var missing = (await GetAllAsync(database))
-            .Where(item => string.IsNullOrWhiteSpace(item.EmbeddingJson))
+            .Where(item => string.Equals(item.Status, "active", StringComparison.OrdinalIgnoreCase) && string.IsNullOrWhiteSpace(item.EmbeddingJson))
             .Take(Math.Clamp(batchSize, 1, 5))
             .ToList();
 
@@ -359,6 +431,9 @@ public static class AsterMemoryService
         UseCount = reader.GetInt32(7),
         LastUsedUtc = reader.IsDBNull(8) ? null : DateTime.Parse(reader.GetString(8)),
         EmbeddingJson = reader.IsDBNull(9) ? null : reader.GetString(9),
-        EmbeddingModel = reader.IsDBNull(10) ? null : reader.GetString(10)
+        EmbeddingModel = reader.IsDBNull(10) ? null : reader.GetString(10),
+        SourceExcerpt = reader.IsDBNull(11) ? null : reader.GetString(11),
+        Status = reader.IsDBNull(12) ? "active" : reader.GetString(12),
+        SupersedesId = reader.IsDBNull(13) ? null : reader.GetInt64(13)
     };
 }
