@@ -19,6 +19,7 @@ public sealed class AsterConversationContextServiceTests
         var context = AsterConversationContextService.Analyze(history, "давай");
 
         Assert.True(context.IsFollowUp);
+        Assert.False(context.IsNegativeReply);
         Assert.Equal(request, context.PriorUserMessage);
         Assert.NotNull(context.PriorAssistantContext);
         Assert.Contains("Хочешь", context.PriorAssistantContext!);
@@ -55,6 +56,7 @@ public sealed class AsterConversationContextServiceTests
         var context = AsterConversationContextService.Analyze(history, "нет, не нужно");
 
         Assert.True(context.IsFollowUp);
+        Assert.True(context.IsNegativeReply);
         Assert.Equal("Предложи дополнительное изменение.", context.PriorUserMessage);
     }
 
