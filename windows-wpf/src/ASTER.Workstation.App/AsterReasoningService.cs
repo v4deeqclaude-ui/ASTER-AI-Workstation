@@ -234,7 +234,7 @@ public static class AsterReasoningService
         {
             if (goal.Contains(pair.Negative, StringComparison.OrdinalIgnoreCase) &&
                 goal.Contains(pair.Positive, StringComparison.OrdinalIgnoreCase))
-                conflicts.Add("Противоречие: " + pair.Label + ". Уточни, какое требование имеет приоритет.");
+                conflicts.Add("Противоречие: " + pair.Label + "? Какое требование имеет приоритет?");
         }
         return conflicts.Distinct(StringComparer.OrdinalIgnoreCase).Take(4).ToArray();
     }
@@ -257,7 +257,7 @@ public static class AsterReasoningService
         }.Any(marker => lower.Contains(marker, StringComparison.Ordinal));
 
         if (isDelete && !hasObject)
-            missing.Add("Укажи точный объект удаления: файл, папку, запись или другой элемент.");
+            missing.Add("Какой именно объект нужно удалить: файл, папку, запись или другой элемент?");
 
         var hasVagueDeleteFilter = isDelete &&
             new[] { "старые", "ненужные", "лишние", "устаревшие", "неиспользуемые" }
@@ -265,7 +265,7 @@ public static class AsterReasoningService
         var hasExplicitFilter = new[] { "id ", "до даты", "после даты", "старше ", "младше ", "по условию", "с датой" }
             .Any(marker => lower.Contains(marker, StringComparison.Ordinal));
         if (hasVagueDeleteFilter && !hasExplicitFilter)
-            missing.Add("Уточни критерий, по которому определить старые или ненужные элементы.");
+            missing.Add("По какому критерию определить старые или ненужные элементы?");
 
         var isPublish = lower.Contains("опубликуй", StringComparison.Ordinal) ||
             lower.Contains("опубликовать", StringComparison.Ordinal) ||
@@ -273,7 +273,7 @@ public static class AsterReasoningService
         var hasDestination = new[] { "в github", "на github", "в репозитор", "на сайте", "на youtube", "в discord", "в канал", "в магазин", "в облако" }
             .Any(marker => lower.Contains(marker, StringComparison.Ordinal));
         if (isPublish && !hasDestination)
-            missing.Add("Укажи место или площадку публикации.");
+            missing.Add("Где именно опубликовать материал?");
 
         var isSend = lower.Contains("отправь", StringComparison.Ordinal) ||
             lower.Contains("отправить", StringComparison.Ordinal) ||
@@ -281,7 +281,7 @@ public static class AsterReasoningService
         var hasRecipient = new[] { "кому", "получател", "на адрес", "в чат", "в канал", "в telegram", "в discord", "мне", "на почту", "на email", "to ", "recipient", "email" }
             .Any(marker => lower.Contains(marker, StringComparison.Ordinal));
         if (isSend && !hasRecipient)
-            missing.Add("Укажи получателя или канал отправки.");
+            missing.Add("Кому или в какой канал отправить материал?");
 
         var isPayment = lower.Contains("оплати", StringComparison.Ordinal) ||
             lower.Contains("оплатить", StringComparison.Ordinal) ||
@@ -292,7 +292,7 @@ public static class AsterReasoningService
         if (isPayment && !lower.Contains("€", StringComparison.Ordinal) &&
             !lower.Contains("$", StringComparison.Ordinal) &&
             !Regex.IsMatch(lower, @"\b\d+(?:[.,]\d{1,2})?\s*(?:eur|usd|евро|euros|dollars|руб|рублей)\b"))
-            missing.Add("Укажи допустимую сумму или бюджет; финансовое действие всё равно потребует отдельного подтверждения.");
+            missing.Add("Какую максимальную сумму или бюджет разрешаешь? Финансовое действие всё равно потребует отдельного подтверждения.");
 
         var isMerge = lower.Contains("merge", StringComparison.Ordinal) ||
             lower.Contains("слей", StringComparison.Ordinal) ||
@@ -300,7 +300,7 @@ public static class AsterReasoningService
         var hasMergeDestination = new[] { "в main", "в основную ветку", "в ветку", "в репозитор", "into main", "to branch", "into branch" }
             .Any(marker => lower.Contains(marker, StringComparison.Ordinal));
         if (isMerge && !hasMergeDestination)
-            missing.Add("Укажи целевую ветку или репозиторий для объединения.");
+            missing.Add("В какую целевую ветку или репозиторий объединить изменения?");
 
         var isDeploy = lower.Contains("deploy", StringComparison.Ordinal) ||
             lower.Contains("разверни", StringComparison.Ordinal) ||
@@ -308,7 +308,7 @@ public static class AsterReasoningService
         var hasEnvironment = new[] { "production", "staging", "на сервер", "на хостинг", "локально" }
             .Any(marker => lower.Contains(marker, StringComparison.Ordinal));
         if (isDeploy && !hasEnvironment)
-            missing.Add("Укажи целевую среду или сервер для развёртывания.");
+            missing.Add("В какую среду или на какой сервер выполнить развёртывание?");
 
         return missing.Distinct(StringComparer.OrdinalIgnoreCase).Take(4).ToArray();
     }
