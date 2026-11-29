@@ -158,6 +158,7 @@ public sealed class FlStudioConnectorService
         CancellationToken cancellationToken = default)
     {
         await BridgeCommandGate.WaitAsync(cancellationToken);
+        string? pendingTemporaryPath = null;
         try
         {
             var scriptPath = GetBridgeScriptPath();
@@ -170,11 +171,12 @@ public sealed class FlStudioConnectorService
 
             var commandId = Guid.NewGuid().ToString("N");
             var commandPath = Path.Combine(directory, "aster_command.json");
-            var temporaryPath = commandPath + "." + commandId + ".tmp";
+            pendingTemporaryPath = commandPath + "." + commandId + ".tmp";
             var resultPath = Path.Combine(directory, "aster_result.json");
             var payload = JsonSerializer.Serialize(new { id = commandId, action, parameters });
-            await File.WriteAllTextAsync(temporaryPath, payload, new UTF8Encoding(false), cancellationToken);
-            File.Move(temporaryPath, commandPath, overwrite: true);
+            await File.WriteAllTextAsync(pendingTemporaryPath, payload, new UTF8Encoding(false), cancellationToken);
+            File.Move(pendingTemporaryPath, commandPath, overwrite: true);
+            pendingTemporaryPath = null;
 
             var deadline = DateTime.UtcNow + (timeout ?? TimeSpan.FromSeconds(8));
             while (DateTime.UtcNow < deadline)
@@ -206,6 +208,11 @@ public sealed class FlStudioConnectorService
         }
         finally
         {
+            if (pendingTemporaryPath is not null && File.Exists(pendingTemporaryPath))
+            {
+                try { File.Delete(pendingTemporaryPath); }
+                catch (IOException) { }
+            }
             BridgeCommandGate.Release();
         }
     }
