@@ -29,7 +29,7 @@ public sealed record OllamaConnectionSnapshot(
 
 public sealed class OllamaConnectionMonitor : IDisposable
 {
-    private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(4) };
+    private readonly HttpClient _http;
     public static OllamaConnectionMonitor Shared { get; } = new();
 
     private readonly object _sync = new();
@@ -45,7 +45,10 @@ public sealed class OllamaConnectionMonitor : IDisposable
     public event Action<OllamaConnectionSnapshot>? StatusChanged;
     public OllamaConnectionSnapshot Current { get { lock (_sync) return _current; } }
 
-    private OllamaConnectionMonitor() { }
+    public OllamaConnectionMonitor(HttpClient? httpClient = null)
+    {
+        _http = httpClient ?? new HttpClient { Timeout = TimeSpan.FromSeconds(4) };
+    }
 
     public void Start(AiProviderSettings settings)
     {
@@ -119,7 +122,7 @@ public sealed class OllamaConnectionMonitor : IDisposable
                 endpoint, model, false, null, Current.LastSuccessfulCheck,
                 "Проверяем локальный сервер Ollama…", null));
 
-            using var versionResponse = await Http.GetAsync(new Uri(baseUri, "api/version"), cancellationToken);
+            using var versionResponse = await _http.GetAsync(new Uri(baseUri, "api/version"), cancellationToken);
             if (!versionResponse.IsSuccessStatusCode)
             {
                 Publish(new OllamaConnectionSnapshot(OllamaConnectionState.ApiError,
