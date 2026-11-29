@@ -117,6 +117,6 @@ public sealed class AsterReasoningEngineTests
         var response = AsterReasoningService.BuildClarificationResponse(analysis);
 
         Assert.Contains("Перед выполнением нужно уточнить", response);
-        Assert.Contains("место или площадку публикации", response);
+        Assert.Contains("Где именно опубликовать", response);
     }
 }
