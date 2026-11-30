@@ -87,7 +87,6 @@ public static class AsterTaskDependencyStore
     {
         await using var connection = database.CreateConnection();
         await connection.OpenAsync(cancellationToken);
-        await EnsureSchemaAsync(connection, cancellationToken);
 
         var positions = new List<int>();
         var statuses = new Dictionary<int, string>();
