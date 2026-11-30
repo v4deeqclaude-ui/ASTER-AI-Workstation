@@ -107,6 +107,25 @@ public sealed class SqliteDatabase
                     FOREIGN KEY(TaskId) REFERENCES AsterTaskRuns(Id) ON DELETE CASCADE,
                     UNIQUE(TaskId, Position)
                 );
+                CREATE TABLE IF NOT EXISTS AsterTaskDependencyPlans (
+                    TaskId INTEGER NOT NULL PRIMARY KEY,
+                    GraphVersion INTEGER NOT NULL DEFAULT 1,
+                    UpdatedUtc TEXT NOT NULL,
+                    FOREIGN KEY (TaskId) REFERENCES AsterTaskRuns(Id) ON DELETE CASCADE
+                );
+                CREATE TABLE IF NOT EXISTS AsterTaskStepDependencies (
+                    TaskId INTEGER NOT NULL,
+                    StepPosition INTEGER NOT NULL,
+                    DependsOnPosition INTEGER NOT NULL,
+                    PRIMARY KEY (TaskId, StepPosition, DependsOnPosition),
+                    CHECK (StepPosition <> DependsOnPosition),
+                    FOREIGN KEY (TaskId, StepPosition)
+                        REFERENCES AsterTaskSteps(TaskId, Position) ON DELETE CASCADE,
+                    FOREIGN KEY (TaskId, DependsOnPosition)
+                        REFERENCES AsterTaskSteps(TaskId, Position) ON DELETE CASCADE
+                );
+                CREATE INDEX IF NOT EXISTS IX_AsterTaskStepDependencies_Prerequisite
+                    ON AsterTaskStepDependencies(TaskId, DependsOnPosition);
                 CREATE TABLE IF NOT EXISTS AsterTaskActions (
                     Id INTEGER PRIMARY KEY AUTOINCREMENT,
                     TaskId INTEGER NOT NULL,
