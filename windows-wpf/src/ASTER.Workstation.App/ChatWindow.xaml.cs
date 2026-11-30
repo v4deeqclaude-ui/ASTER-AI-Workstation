@@ -925,7 +925,7 @@ public partial class ChatWindow : UserControl
             if (!monitor.Current.IsReady)
                 throw new InvalidOperationException("Соединение с Ollama не восстановлено. Сообщение сохранено в истории; попробуй отправить его ещё раз.");
             StatusText.Text = "Соединение восстановлено. Повторяем запрос один раз…";
-            return await OllamaChatClient.SendAsync(endpoint, model, history, cancellationToken);
+            return await OllamaChatClient.SendAsync(endpoint, model, history, cancellationToken, think);
         }
     }
 
