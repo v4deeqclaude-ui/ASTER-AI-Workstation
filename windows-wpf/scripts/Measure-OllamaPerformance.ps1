@@ -33,6 +33,45 @@ function Get-OllamaProcessSnapshot {
     }
 }
 
+function Get-LoadedOllamaModels {
+    param([Parameter(Mandatory = $true)][string]$ApiEndpoint)
+
+    $running = Invoke-RestMethod -Uri "$ApiEndpoint/api/ps" -TimeoutSec 10
+    return @($running.models | ForEach-Object { [string]$_.name } |
+        Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+}
+
+function Stop-OllamaModelAndVerify {
+    param(
+        [Parameter(Mandatory = $true)][string]$ApiEndpoint,
+        [Parameter(Mandatory = $true)][string]$Model
+    )
+
+    $payload = @{
+        model = $Model
+        prompt = ""
+        stream = $false
+        keep_alive = 0
+    } | ConvertTo-Json -Compress
+    $bytes = [System.Text.Encoding]::UTF8.GetBytes($payload)
+    $response = Invoke-RestMethod -Uri "$ApiEndpoint/api/generate" -Method Post -ContentType "application/json; charset=utf-8" -Body $bytes -TimeoutSec 30
+
+    if ($null -eq $response -or $response.done -ne $true) {
+        throw "Ollama did not confirm unload completion for $Model."
+    }
+
+    $deadline = [DateTime]::UtcNow.AddSeconds(30)
+    do {
+        $loaded = @(Get-LoadedOllamaModels -ApiEndpoint $ApiEndpoint)
+        if ($loaded -notcontains $Model) {
+            return
+        }
+        Start-Sleep -Seconds 1
+    } while ([DateTime]::UtcNow -lt $deadline)
+
+    throw "Ollama confirmed the unload request, but $Model is still listed in /api/ps."
+}
+
 function Get-MinimumAvailableMemoryMB {
     param([Parameter(Mandatory = $true)][string]$Model)
     if ($Model -match '(?i)qwen3\.5:9b') { return 11264 }
@@ -112,6 +151,14 @@ catch {
     throw "Не удалось связаться с Ollama по адресу $Endpoint. Скрипт не будет запускать второй экземпляр и ничего не изменит. Подробности: $($_.Exception.Message)"
 }
 $installed = @($tags.models | ForEach-Object { [string]$_.name })
+
+# Do not interfere with models that the user or another application already loaded.
+# The benchmark only tests an initially idle Ollama runtime and unloads each model it starts.
+$initiallyLoadedModels = @(Get-LoadedOllamaModels -ApiEndpoint $Endpoint)
+if ($initiallyLoadedModels.Count -gt 0) {
+    $loadedList = $initiallyLoadedModels -join ", "
+    throw "Ollama already has loaded model(s): $loadedList. The benchmark will not unload or run alongside models started outside this script. Run 'ollama ps', unload them manually if appropriate, then retry."
+}
 $selected = @()
 foreach ($candidate in $CandidateModels) {
     $match = $installed | Where-Object { $_ -eq $candidate -or $_.StartsWith("$candidate-", [System.StringComparison]::OrdinalIgnoreCase) } | Select-Object -First 1
@@ -196,6 +243,10 @@ foreach ($model in $selected) {
         if ($case.Think -and -not $supportsThinking) { $label += "-ThinkingUnsupported" }
         Write-Host "  $label ..." -NoNewline
         try {
+            $unexpectedLoadedModels = @(Get-LoadedOllamaModels -ApiEndpoint $Endpoint | Where-Object { $_ -ne $model })
+            if ($unexpectedLoadedModels.Count -gt 0) {
+                throw "Another model was loaded during the benchmark: $($unexpectedLoadedModels -join ', '). Stopping to avoid concurrent model memory use."
+            }
             $result = Invoke-BenchmarkCase -Model $model -CaseName $label -Prompt $case.Prompt -Messages $case.Messages -Think $useThinking -OutputLimit $case.Tokens
             $results.Add($result)
             Write-Host -ForegroundColor Green -Object ("Benchmark result: " + [string]$result.WallMilliseconds + " ms; " + [string]$result.TokensPerSecond)
@@ -205,6 +256,10 @@ foreach ($model in $selected) {
             Write-Host " ошибка" -ForegroundColor Red
         }
     }
+
+    Write-Host "Unloading benchmark model $model and verifying Ollama runtime..." -ForegroundColor Cyan
+    Stop-OllamaModelAndVerify -ApiEndpoint $Endpoint -Model $model
+    Write-Host "Unloaded and verified: $model" -ForegroundColor Green
 }
 $stamp = Get-Date -Format "yyyyMMdd-HHmmss"
 $desktop = [Environment]::GetFolderPath("Desktop")
