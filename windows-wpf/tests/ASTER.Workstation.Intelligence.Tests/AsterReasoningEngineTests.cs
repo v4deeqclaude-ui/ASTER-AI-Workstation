@@ -27,6 +27,29 @@ public sealed class AsterReasoningEngineTests
     }
 
     [Fact]
+    public void Analyze_ExplanatoryRequestWithHowToInfinitiveRemainsInformational()
+    {
+        var analysis = AsterReasoningService.Analyze(
+            "CHAT",
+            "Объясни, как удалить старые записи?");
+
+        Assert.False(analysis.RequiresApproval);
+        Assert.False(analysis.RequiresClarification);
+        Assert.Equal("LOW", analysis.RiskLevel);
+    }
+
+    [Theory]
+    [InlineData("Объясни, как удалить старые записи, а затем удали файл old.tmp.")]
+    [InlineData("Расскажи, как опубликовать отчёт, а затем опубликуй его в GitHub.")]
+    public void Analyze_ExplanatoryOpeningDoesNotHideExplicitActionCommand(string request)
+    {
+        var analysis = AsterReasoningService.Analyze("CHAT", request);
+
+        Assert.True(analysis.RequiresApproval);
+        Assert.Equal("HIGH", analysis.RiskLevel);
+    }
+
+    [Fact]
     public void Analyze_AllowsExplicitTargetButStillRequiresApproval()
     {
         var analysis = AsterReasoningService.Analyze("CHAT", "Удали файл Assets/old.tmp.");
