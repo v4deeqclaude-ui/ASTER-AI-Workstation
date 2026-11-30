@@ -75,6 +75,7 @@ public static class OllamaChatClient
 
         var queueTimer = Stopwatch.StartNew();
         using var modelSlot = await AsterResourceIntelligenceService.AcquireModelSlotAsync(effectiveToken);
+        await AsterModelLifecycleService.Shared.PrepareModelRequestAsync(baseUri.AbsoluteUri, model, effectiveToken);
         var queueMilliseconds = queueTimer.ElapsedMilliseconds;
         var resourcesBefore = AsterPerformanceManager.GetSnapshot();
         var requestTimer = Stopwatch.StartNew();
@@ -104,6 +105,7 @@ public static class OllamaChatClient
                 WritePerformanceMetrics(
                     document.RootElement, model, think, queueMilliseconds,
                     requestTimer.ElapsedMilliseconds, resourcesBefore, resourcesAfter);
+                AsterModelLifecycleService.Shared.RecordSuccessfulUse(baseUri.AbsoluteUri, model);
                 return answer.Trim();
             }
         }
