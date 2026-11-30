@@ -11,7 +11,11 @@ public sealed record AsterPerformanceSnapshot(
     double OllamaCpuTimeMilliseconds,
     int OllamaProcessCount,
     long ApplicationWorkingSetBytes,
-    int ProcessorCount);
+    int ProcessorCount)
+{
+    public long OllamaPrivateMemoryBytes { get; init; }
+    public int OllamaRunnerProcessCount { get; init; }
+}
 
 /// <summary>
 /// Reads live Windows resource information without changing system settings or processes.
@@ -25,10 +29,12 @@ public static class AsterPerformanceManager
             : default;
 
         long ollamaWorkingSet = 0;
+        long ollamaPrivateMemory = 0;
         double ollamaCpuMilliseconds = 0;
+        var runnerProcessCount = 0;
         var processIds = new HashSet<int>();
 
-        foreach (var processName in new[] { "ollama", "ollama app" })
+        foreach (var processName in new[] { "ollama", "ollama app", "ollama_llama_server", "ollama_llama_server_gpu" })
         {
             Process[] processes;
             try { processes = Process.GetProcessesByName(processName); }
@@ -42,6 +48,9 @@ public static class AsterPerformanceManager
                     try
                     {
                         ollamaWorkingSet += process.WorkingSet64;
+                        ollamaPrivateMemory += process.PrivateMemorySize64;
+                        if (processName.StartsWith("ollama_llama_server", StringComparison.OrdinalIgnoreCase))
+                            runnerProcessCount++;
                         ollamaCpuMilliseconds += process.TotalProcessorTime.TotalMilliseconds;
                     }
                     catch { }
@@ -72,7 +81,11 @@ public static class AsterPerformanceManager
             ollamaCpuMilliseconds,
             processIds.Count,
             appWorkingSet,
-            Math.Max(1, Environment.ProcessorCount));
+            Math.Max(1, Environment.ProcessorCount))
+        {
+            OllamaPrivateMemoryBytes = ollamaPrivateMemory,
+            OllamaRunnerProcessCount = runnerProcessCount
+        };
     }
 
     public static long GetAvailablePhysicalMemoryBytes() =>
