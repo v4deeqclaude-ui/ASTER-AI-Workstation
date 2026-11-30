@@ -14,6 +14,9 @@ public partial class SettingsWindow : Window
         var settings = AiProviderSettings.Load();
         OllamaEndpointBox.Text = settings.OllamaEndpoint;
         OllamaModelBox.Text = settings.OllamaModel;
+        AutomaticModelRoutingCheckBox.IsChecked = settings.EnableAutomaticModelRouting;
+        OllamaFastModelBox.Text = settings.OllamaFastModel;
+        OllamaDeepModelBox.Text = settings.OllamaDeepModel;
         LocalAiStatusText.Text = OllamaConnectionMonitor.Shared.Current.Message;
         OllamaConnectionMonitor.Shared.StatusChanged += OllamaMonitor_StatusChanged;
         Closed += (_, _) => OllamaConnectionMonitor.Shared.StatusChanged -= OllamaMonitor_StatusChanged;
@@ -134,6 +137,9 @@ public partial class SettingsWindow : Window
             var settings = AiProviderSettings.Load();
             settings.OllamaEndpoint = endpoint;
             settings.OllamaModel = model;
+            settings.EnableAutomaticModelRouting = AutomaticModelRoutingCheckBox.IsChecked == true;
+            settings.OllamaFastModel = OllamaFastModelBox.Text.Trim();
+            settings.OllamaDeepModel = OllamaDeepModelBox.Text.Trim();
             settings.Save();
             OllamaConnectionMonitor.Shared.UpdateConfiguration(endpoint, model);
             _ = OllamaConnectionMonitor.Shared.CheckNowAsync();

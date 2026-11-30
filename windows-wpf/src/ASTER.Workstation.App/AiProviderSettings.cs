@@ -9,6 +9,9 @@ public sealed class AiProviderSettings
     public string OllamaEndpoint { get; set; } = "http://localhost:11434";
     public string OllamaModel { get; set; } = "qwen3:1.7b";
     public string OllamaEmbeddingModel { get; set; } = "nomic-embed-text";
+    public bool EnableAutomaticModelRouting { get; set; } = true;
+    public string OllamaFastModel { get; set; } = "qwen3.5:4b";
+    public string OllamaDeepModel { get; set; } = "qwen3.5:9b";
 
     private static string SettingsFile => Path.Combine(AppPaths.SettingsDirectory, "ai-provider.json");
 

@@ -515,14 +515,53 @@ public partial class ChatWindow : UserControl
             }
 
             var configuredServers = ReadConfiguredMcpServers(_mcpServerNameFilter);
+            var configuredModel = configuredModel;
             var inferenceDecision = AsterInferenceRouter.Select(
-                settings.OllamaModel,
+                configuredModel,
+                text,
+                priorUserMessageForIntent);
+            var selectedModel = configuredModel;
+            var requiresDeepModel = inferenceDecision.Profile == "Deep" || configuredServers.Any(x => x.Enabled);
+            if (settings.EnableAutomaticModelRouting &&
+                configuredModel.StartsWith("qwen", StringComparison.OrdinalIgnoreCase))
+            {
+                try
+                {
+                    var installedModels = await AsterModelSelectionService.GetInstalledModelsAsync(
+                        settings.OllamaEndpoint, cancellationToken);
+                    var modelSelection = AsterModelSelectionService.Select(
+                        configuredModel,
+                        settings.OllamaFastModel,
+                        settings.OllamaDeepModel,
+                        requiresDeepModel,
+                        installedModels,
+                        AsterPerformanceManager.GetAvailablePhysicalMemoryBytes());
+                    selectedModel = modelSelection.Model;
+                    WorkspaceActivityLog.Write(
+                        "MODEL_ROUTER",
+                        $"Выбрана модель {selectedModel} ({modelSelection.Profile}): {modelSelection.Reason}");
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    throw;
+                }
+                catch (Exception modelDiscoveryError)
+                {
+                    WorkspaceActivityLog.Write(
+                        "MODEL_ROUTER",
+                        "Не удалось обновить список моделей Ollama; используется настроенная резервная модель " +
+                        configuredModel + ". " + modelDiscoveryError.Message);
+                }
+            }
+
+            inferenceDecision = AsterInferenceRouter.Select(
+                selectedModel,
                 text,
                 priorUserMessageForIntent,
-                forceDeepReasoning: configuredServers.Any(x => x.Enabled));
+                forceDeepReasoning: requiresDeepModel);
             WorkspaceActivityLog.Write(
                 "INFERENCE_ROUTER",
-                $"Выбран профиль {inferenceDecision.Profile} для {settings.OllamaModel}: {inferenceDecision.Reason}");
+                $"Выбран профиль {inferenceDecision.Profile} для {selectedModel}: {inferenceDecision.Reason}");
             string answer;
             string providerDescription;
             var modelTimer = Stopwatch.StartNew();
@@ -556,7 +595,7 @@ public partial class ChatWindow : UserControl
                 StatusText.Text = "ASTER подключает MCP-инструменты…";
                 answer = await McpRuntimeService.SendWithToolsAsync(
                     settings.OllamaEndpoint,
-                    settings.OllamaModel,
+                    selectedModel,
                     history,
                     configuredServers,
                     (toolName, arguments) => Dispatcher.InvokeAsync(() =>
@@ -578,14 +617,14 @@ public partial class ChatWindow : UserControl
                             await Dispatcher.InvokeAsync(() => TaskProgressText.Text = AsterTaskExecutionService.FormatProgress(snapshot));
                     },
                     think: inferenceDecision.Think);
-                providerDescription = $"MCP + {settings.OllamaModel}";
+                providerDescription = $"MCP + {selectedModel}";
             }
             else
             {
                 answer = await SendWithOllamaRecoveryAsync(
-                    settings.OllamaEndpoint, settings.OllamaModel, history, cancellationToken,
+                    settings.OllamaEndpoint, selectedModel, history, cancellationToken,
                     inferenceDecision.Think, inferenceDecision.OutputTokenBudget);
-                providerDescription = $"Локальная Qwen · {settings.OllamaModel}";
+                providerDescription = $"Локальная Qwen · {selectedModel}";
             }
             WorkspaceActivityLog.Write("PERFORMANCE",
                 $"Ответ модели и MCP: {modelTimer.ElapsedMilliseconds} мс; маршрут: {providerDescription}.");
