@@ -53,3 +53,11 @@ It does not prove:
 - that every Russian mathematical formulation is detected by the conservative ratio checker.
 
 A controlled repeat benchmark on the user's computer is still required after separate approval to download/install the new build. No local installation, Windows setting change, Ollama configuration change, or model download is part of this branch work.
+
+
+### Mixed explanation-and-action safety classification
+- The reasoning service no longer treats an explanatory opening (for example, “объясни” or “расскажи”) as sufficient proof that the entire request is informational.
+- Pure how-to wording with infinitives such as “Объясни, как удалить старые записи?” remains informational.
+- A request that also contains an explicit imperative command such as “...а затем удали файл” or “...затем опубликуй его” is classified as an action and enters the existing approval/risk checks.
+- This is a conservative lexical guard, not a full natural-language parser. Ambiguous phrasing still requires model-independent review and tests.
+- Regression tests cover both pure how-to questions and mixed explanation/action requests.
