@@ -544,7 +544,7 @@ public static class AsterTaskExecutionService
         var allowed = new[]
         {
             "Pending", "InProgress", "AwaitingApproval", "AwaitingVerification",
-            "Blocked", "Completed", "Skipped"
+            "Blocked", "Failed", "Completed", "Skipped"
         };
         var normalizedStatus = allowed.FirstOrDefault(value =>
             string.Equals(value, status, StringComparison.OrdinalIgnoreCase));
@@ -578,6 +578,7 @@ public static class AsterTaskExecutionService
             "Blocked" => "Blocked",
             "AwaitingApproval" => "AwaitingApproval",
             "AwaitingVerification" => "AwaitingVerification",
+            "Failed" => "Failed",
             "InProgress" => "InProgress",
             _ => "InProgress"
         };
