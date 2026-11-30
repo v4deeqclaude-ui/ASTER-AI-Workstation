@@ -111,6 +111,21 @@ if ($selected.Count -eq 0) {
 }
 $osInfo = Get-CimInstance Win32_OperatingSystem
 $cpuInfo = Get-CimInstance Win32_Processor | Select-Object -First 1
+$ollamaEnvironment = [ordered]@{}
+foreach ($scope in [Enum]::GetValues([EnvironmentVariableTarget])) {
+    $variables = [Environment]::GetEnvironmentVariables($scope)
+    foreach ($key in $variables.Keys) {
+        if ([string]$key -like "OLLAMA_*") {
+            $ollamaEnvironment["$scope.$key"] = [string]$variables[$key]
+        }
+    }
+}
+$ollamaPs = "Команда ollama не найдена в PATH."
+$ollamaCommand = Get-Command "ollama" -ErrorAction SilentlyContinue
+if ($null -ne $ollamaCommand) {
+    try { $ollamaPs = (& $ollamaCommand.Source ps 2>&1 | Out-String).Trim() }
+    catch { $ollamaPs = "Не удалось выполнить ollama ps: $($_.Exception.Message)" }
+}
 $environment = [pscustomobject]@{
     Timestamp = (Get-Date).ToString("o")
     ComputerName = $env:COMPUTERNAME
@@ -118,9 +133,12 @@ $environment = [pscustomobject]@{
     Processor = $cpuInfo.Name
     VideoControllers = @((Get-CimInstance Win32_VideoController | ForEach-Object { $_.Name }))
     OllamaVersion = [string]$version.version
+    OllamaEnvironmentVariables = $ollamaEnvironment
+    OllamaLoadedModelStatus = $ollamaPs
     Endpoint = $Endpoint
     ContextTokens = $ContextTokens
     InstalledModels = $installed
+    InstalledModelDetails = @($tags.models | ForEach-Object { [pscustomobject]@{ Name = $_.name; SizeBytes = $_.size; ModifiedAt = $_.modified_at } })
     TestedModels = $selected
 }
 $cases = @(
