@@ -35,7 +35,8 @@ public static class OllamaChatClient
         CancellationToken cancellationToken = default,
         bool? think = null,
         string keepAlive = "10m",
-        int? outputTokenBudget = null)
+        int? outputTokenBudget = null,
+        bool allowAutomaticModelUnload = false)
     {
         if (string.IsNullOrWhiteSpace(model))
             throw new InvalidOperationException("Не указана локальная модель Ollama.");
@@ -75,7 +76,8 @@ public static class OllamaChatClient
 
         var queueTimer = Stopwatch.StartNew();
         using var modelSlot = await AsterResourceIntelligenceService.AcquireModelSlotAsync(effectiveToken);
-        await AsterModelLifecycleService.Shared.PrepareModelRequestAsync(baseUri.AbsoluteUri, model, effectiveToken);
+        await AsterModelLifecycleService.Shared.PrepareModelRequestAsync(
+            baseUri.AbsoluteUri, model, effectiveToken, allowAutomaticModelUnload);
         var queueMilliseconds = queueTimer.ElapsedMilliseconds;
         var resourcesBefore = AsterPerformanceManager.GetSnapshot();
         var requestTimer = Stopwatch.StartNew();
@@ -105,7 +107,7 @@ public static class OllamaChatClient
                 WritePerformanceMetrics(
                     document.RootElement, model, think, queueMilliseconds,
                     requestTimer.ElapsedMilliseconds, resourcesBefore, resourcesAfter);
-                AsterModelLifecycleService.Shared.RecordSuccessfulUse(baseUri.AbsoluteUri, model);
+                AsterModelLifecycleService.Shared.RecordSuccessfulUse(baseUri.AbsoluteUri, model, allowAutomaticModelUnload);
                 return answer.Trim();
             }
         }
