@@ -18,11 +18,11 @@ public sealed record AsterTaskDependencyPlan(
 public static class AsterTaskDependencyPlanner
 {
     private static readonly Regex NumberedStep = new(
-        @"^\\s*(?<position>\\d+)[.)]\\s+(?<text>.+?)\\s*$",
+        @"^\s*(?<position>\d+)[.)]\s+(?<text>.+?)\s*$",
         RegexOptions.Compiled | RegexOptions.Multiline);
 
     private static readonly Regex DependencyMarker = new(
-        @"(?:\\[|\\()\\s*(?:зависит от|depends on)\\s*[:=]\\s*(?<items>нет|none|—|-|\\d+(?:\\s*[,;]\\s*\\d+)*)\\s*(?:\\]|\\))",
+        @"(?:\[|\()\s*(?:зависит от|depends on)\s*[:=]\s*(?<items>нет|none|—|-|\d+(?:\s*[,;]\s*\d+)*)\s*(?:\]|\))",
         RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
     private static readonly HashSet<string> PreservedStatuses = new(StringComparer.OrdinalIgnoreCase)
@@ -140,7 +140,7 @@ public static class AsterTaskDependencyPlanner
                 items.Equals("none", StringComparison.OrdinalIgnoreCase) ||
                 items is "—" or "-"
                 ? Array.Empty<int>()
-                : Regex.Matches(items, @"\\d+")
+                : Regex.Matches(items, @"\d+")
                     .Select(item => int.Parse(item.Value))
                     .Distinct()
                     .ToArray();
