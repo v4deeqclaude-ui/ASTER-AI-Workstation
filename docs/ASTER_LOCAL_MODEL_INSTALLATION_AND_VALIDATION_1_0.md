@@ -124,3 +124,26 @@ Do not add Gemma to the automatic router until its request compatibility, capabi
 - If a new model fails, return the ASTER configured model to `qwen3:1.7b`.
 - Do not enable automatic model unloading as a workaround for memory pressure.
 - If Ollama fails after an update, restore the previous installer/version only through the official release process and preserve the model directory.
+
+## Download helper
+
+The guarded downloader is available at `windows-wpf/scripts/Install-ASTERLocalModels.ps1`.
+
+Run it from a normal, non-elevated PowerShell session:
+
+```powershell
+Set-ExecutionPolicy -Scope Process Bypass
+& "$env:USERPROFILE\Downloads\Install-ASTERLocalModels.ps1"
+```
+
+The repository copy should first be downloaded from the current development branch. The script:
+
+- permits only the two reviewed tags (`qwen3.5:4b` and `gemma3:4b`);
+- checks Ollama CLI and API availability;
+- checks at least 12 GB free on the model-store drive;
+- pulls missing models one at a time;
+- verifies each model appears in Ollama's installed-model catalogue;
+- stops on the first failure;
+- does not run inference, unload models, remove existing models, update Ollama, or change Windows settings.
+
+The script is syntax-checked by GitHub Actions. This is not equivalent to executing it on the user's laptop.
