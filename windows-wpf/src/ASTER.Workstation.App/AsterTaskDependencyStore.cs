@@ -149,6 +149,18 @@ public static class AsterTaskDependencyStore
         return plan.IsValid && plan.ReadyPositions.Contains(stepPosition);
     }
 
+    public static async Task<bool> CanMarkStepCompletedAsync(
+        SqliteDatabase database,
+        long taskId,
+        int stepPosition,
+        CancellationToken cancellationToken = default)
+    {
+        var plan = await GetPlanAsync(database, taskId, cancellationToken);
+        if (!plan.IsValid || !plan.EffectiveStatuses.TryGetValue(stepPosition, out var status))
+            return false;
+        return status is "Ready" or "InProgress" or "AwaitingVerification" or "Completed";
+    }
+
     public static async Task<int?> GetNextReadyStepAsync(
         SqliteDatabase database,
         long taskId,
