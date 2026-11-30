@@ -34,3 +34,16 @@
 - Unload verification failures are recorded in the JSON report and stop subsequent model tests; they are not silently ignored.
 - The JSON report now includes a top-level fatal benchmark error field when safety checks abort the run.
 - This is a static code change. Local Ollama runtime behavior remains unverified until tested on the user's computer.
+
+
+## 2026-11-30 — Runtime inspection failure handling
+
+- Повторно просмотрен полный `Measure-OllamaPerformance.ps1` после зелёного CI.
+- Найден пограничный сценарий: если Ollama перестаёт отвечать на `/api/ps` между тестами, исключение могло выйти за пределы обработчика отдельного inference и не дать сохранить диагностический отчёт.
+- Добавлена обработка ошибок runtime inspection до запуска очередной модели и между тестовыми случаями; при такой ошибке тестирование останавливается и причина включается в JSON.
+- `OLLAMA_HOST` исключён из открытого allowlist окружения, так как пользовательское значение может содержать чувствительные сведения.
+- Изменён файл: `windows-wpf/scripts/Measure-OllamaPerformance.ps1`.
+- Commit: `ae1739bfe2c7a15f609a86a0d2121f6990720f93`.
+- CI run `46508017116` запущен; на момент записи результат ещё не подтверждён.
+- Локальная проверка Ollama не выполнялась.
+- Следующий шаг: проверить полный CI; затем безопасно провести локальный тест при пустом `ollama ps`.
