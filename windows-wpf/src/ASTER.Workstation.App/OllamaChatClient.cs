@@ -72,9 +72,11 @@ public static class OllamaChatClient
         var queueTimer = Stopwatch.StartNew();
         using var modelSlot = await AsterResourceIntelligenceService.AcquireModelSlotAsync(effectiveToken);
         var queueMilliseconds = queueTimer.ElapsedMilliseconds;
+        var resourcesBefore = AsterPerformanceManager.GetSnapshot();
         var requestTimer = Stopwatch.StartNew();
         using var response = await Http.SendAsync(request, effectiveToken);
         var body = await response.Content.ReadAsStringAsync(effectiveToken);
+        var resourcesAfter = AsterPerformanceManager.GetSnapshot();
         if (!response.IsSuccessStatusCode)
         {
             string detail;
@@ -95,7 +97,9 @@ public static class OllamaChatClient
             var answer = content.GetString();
             if (!string.IsNullOrWhiteSpace(answer))
             {
-                WritePerformanceMetrics(document.RootElement, model, think, queueMilliseconds, requestTimer.ElapsedMilliseconds);
+                WritePerformanceMetrics(
+                    document.RootElement, model, think, queueMilliseconds,
+                    requestTimer.ElapsedMilliseconds, resourcesBefore, resourcesAfter);
                 return answer.Trim();
             }
         }
@@ -107,7 +111,9 @@ public static class OllamaChatClient
         string model,
         bool? think,
         long queueMilliseconds,
-        long wallMilliseconds)
+        long wallMilliseconds,
+        AsterPerformanceSnapshot resourcesBefore,
+        AsterPerformanceSnapshot resourcesAfter)
     {
         static long ReadLong(JsonElement element, string property) =>
             element.TryGetProperty(property, out var value) && value.TryGetInt64(out var number) ? number : 0;
@@ -119,18 +125,22 @@ public static class OllamaChatClient
             : 0d;
         var loadMilliseconds = ReadLong(response, "load_duration") / 1_000_000d;
         var profile = think == true ? "Deep" : think == false ? "Fast" : "ModelDefault";
-        var resources = AsterPerformanceManager.GetSnapshot();
-        var availableRamGb = resources.AvailablePhysicalMemoryBytes / 1024d / 1024d / 1024d;
-        var totalRamGb = resources.TotalPhysicalMemoryBytes / 1024d / 1024d / 1024d;
-        var ollamaRamGb = resources.OllamaWorkingSetBytes / 1024d / 1024d / 1024d;
+        var availableRamBeforeGb = resourcesBefore.AvailablePhysicalMemoryBytes / 1024d / 1024d / 1024d;
+        var availableRamAfterGb = resourcesAfter.AvailablePhysicalMemoryBytes / 1024d / 1024d / 1024d;
+        var totalRamGb = resourcesAfter.TotalPhysicalMemoryBytes / 1024d / 1024d / 1024d;
+        var ollamaRamBeforeGb = resourcesBefore.OllamaWorkingSetBytes / 1024d / 1024d / 1024d;
+        var ollamaRamAfterGb = resourcesAfter.OllamaWorkingSetBytes / 1024d / 1024d / 1024d;
+        var cpuTimeDeltaMs = Math.Max(0, resourcesAfter.OllamaCpuTimeMilliseconds - resourcesBefore.OllamaCpuTimeMilliseconds);
 
         WorkspaceActivityLog.Write(
             "OLLAMA_PERFORMANCE",
             $"Модель: {model}; профиль: {profile}; очередь: {queueMilliseconds} мс; " +
             $"запрос: {wallMilliseconds} мс; загрузка модели: {loadMilliseconds:F0} мс; " +
             $"генерация: {generatedTokens} токенов; скорость: {(tokensPerSecond > 0 ? tokensPerSecond.ToString("F2") : "н/д")} ток/с; " +
-            $"свободная RAM: {availableRamGb:F1}/{totalRamGb:F1} ГБ; Ollama RAM: {ollamaRamGb:F1} ГБ; " +
-            $"загрузка памяти: {resources.MemoryLoadPercent}%; CPU-процессы Ollama: {resources.OllamaProcessCount}.");
+            $"свободная RAM: {availableRamBeforeGb:F1}→{availableRamAfterGb:F1}/{totalRamGb:F1} ГБ; " +
+            $"Ollama RAM: {ollamaRamBeforeGb:F1}→{ollamaRamAfterGb:F1} ГБ; " +
+            $"загрузка памяти: {resourcesAfter.MemoryLoadPercent}%; CPU time Ollama: +{cpuTimeDeltaMs:F0} мс; " +
+            $"процессов Ollama: {resourcesAfter.OllamaProcessCount}.");
     }
 
     private static Uri NormalizeEndpoint(string endpoint)
