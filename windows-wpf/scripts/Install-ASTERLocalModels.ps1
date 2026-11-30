@@ -31,18 +31,18 @@ function Get-InstalledModelNames {
         Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
 }
 
-Write-Host "ASTER — безопасная загрузка локальных моделей Ollama" -ForegroundColor Cyan
-Write-Host "Будут загружены только отсутствующие модели. Запуск моделей и изменение настроек не выполняются."
+Write-Host "ASTER - Safe Ollama local model downloader" -ForegroundColor Cyan
+Write-Host "Only missing models will be downloaded. Models will not be run and settings will not be changed."
 Write-Host "Endpoint: $Endpoint"
 
 $ollama = Get-Command "ollama" -ErrorAction SilentlyContinue
 if ($null -eq $ollama) {
-    throw "Команда ollama не найдена в PATH. Установи Ollama из https://ollama.com/download и повтори запуск."
+    throw "Ollama command was not found in PATH. Install Ollama from https://ollama.com/download and retry."
 }
 
 $versionOutput = (& $ollama.Source --version 2>&1 | Out-String).Trim()
 if ($LASTEXITCODE -ne 0) {
-    throw "Не удалось определить версию Ollama: $versionOutput"
+    throw "Could not determine Ollama version: $versionOutput"
 }
 Write-Host "Ollama: $versionOutput"
 
@@ -51,92 +51,92 @@ Write-Host "Ollama: $versionOutput"
 $os = Get-CimInstance Win32_OperatingSystem
 $totalRamGB = [math]::Round(([double]$os.TotalVisibleMemorySize * 1KB / 1GB), 2)
 $freeRamGB = [math]::Round(([double]$os.FreePhysicalMemory * 1KB / 1GB), 2)
-Write-Host "ОЗУ всего: $totalRamGB GB"
-Write-Host "Свободно ОЗУ сейчас: $freeRamGB GB"
+Write-Host "Total RAM: $totalRamGB GB"
+Write-Host "Currently free RAM: $freeRamGB GB"
 if ($freeRamGB -lt 6.5) {
-    Write-Host "ПРЕДУПРЕЖДЕНИЕ: свободной RAM меньше 6.5 GB. Скачивание допустимо, но запуск/тест 4B-моделей пока не выполнять." -ForegroundColor Yellow
+    Write-Host "WARNING: less than 6.5 GB RAM is free. Downloads are allowed, but do not run or test 4B models yet." -ForegroundColor Yellow
 }
 else {
-    Write-Host "Свободной RAM достаточно для перехода к отдельному контролируемому тесту 4B (после загрузки)." -ForegroundColor Green
+    Write-Host "Free RAM is sufficient to consider a separate controlled 4B test after download." -ForegroundColor Green
 }
 
 try {
     $apiVersion = Invoke-RestMethod -Uri "$Endpoint/api/version" -TimeoutSec 10
     $installed = @(Get-InstalledModelNames -ApiEndpoint $Endpoint)
-    Write-Host "Уже установленные модели: $($installed -join ", ")"
+    Write-Host "Already installed models: $($installed -join ", ")"
     try {
         $running = Invoke-RestMethod -Uri "$Endpoint/api/ps" -TimeoutSec 10
         $runningNames = @($running.models | ForEach-Object { [string]$_.name })
         if ($runningNames.Count -eq 0) {
-            Write-Host "Сейчас загруженных в RAM моделей Ollama нет."
+            Write-Host "No Ollama models are currently loaded in RAM."
         }
         else {
-            Write-Host "Сейчас активны модели Ollama: $($runningNames -join ', ')"
+            Write-Host "Currently active Ollama models: $($runningNames -join ', ')"
         }
     }
     catch {
-        Write-Host "Не удалось получить список активных моделей /api/ps: $($_.Exception.Message)" -ForegroundColor Yellow
+        Write-Host "Could not retrieve active models from /api/ps: $($_.Exception.Message)" -ForegroundColor Yellow
     }
 }
 catch {
-    throw "Ollama API недоступен по адресу $Endpoint. Скрипт не будет запускать Ollama автоматически и ничего не изменит. Подробности: $($_.Exception.Message)"
+    throw "Ollama API is unavailable at $Endpoint. The script will not start Ollama automatically or change anything. Details: $($_.Exception.Message)"
 }
 
 $modelStore = Get-OllamaModelStorePath
 if (-not [System.IO.Path]::IsPathRooted($modelStore)) {
-    throw "Путь хранилища моделей не абсолютный: $modelStore. Проверь OLLAMA_MODELS вручную."
+    throw "Model store path is not absolute: $modelStore. Check OLLAMA_MODELS manually."
 }
 
 $driveRoot = [System.IO.Path]::GetPathRoot($modelStore)
 if ([string]::IsNullOrWhiteSpace($driveRoot)) {
-    throw "Не удалось определить диск хранилища моделей: $modelStore"
+    throw "Could not determine the model storage drive: $modelStore"
 }
 $deviceId = $driveRoot.TrimEnd("\")
 $disk = Get-CimInstance Win32_LogicalDisk -Filter "DeviceID='$deviceId'"
 if ($null -eq $disk) {
-    throw "Не удалось проверить свободное место на диске $deviceId."
+    throw "Could not check free space on drive $deviceId."
 }
 
 $freeDiskGB = [math]::Round(([double]$disk.FreeSpace / 1GB), 2)
-Write-Host "Хранилище моделей: $modelStore"
-Write-Host "Свободно на диске $deviceId : $freeDiskGB GB"
+Write-Host "Model store: $modelStore"
+Write-Host "Free space on drive $deviceId : $freeDiskGB GB"
 
 if ($freeDiskGB -lt $MinimumFreeDiskGB) {
-    throw "Недостаточно свободного места. Требуется минимум $MinimumFreeDiskGB GB. Модели не загружались."
+    throw "Not enough free disk space. Minimum required: $MinimumFreeDiskGB GB. No models were downloaded."
 }
 
 $allowedModels = @("qwen3.5:4b", "gemma3:4b")
 foreach ($model in $Models) {
     if ($allowedModels -notcontains $model) {
-        throw "Модель '$model' не входит в проверенный список этого скрипта. Разрешены: $($allowedModels -join ', ')."
+        throw " '$model' is not in this script approved list. Allowed: $($allowedModels -join ', ')."
     }
 }
 
 foreach ($model in $Models) {
     $currentInstalled = @(Get-InstalledModelNames -ApiEndpoint $Endpoint)
     if ($currentInstalled -contains $model) {
-        Write-Host "Уже установлена: $model — пропускаю." -ForegroundColor Yellow
+        Write-Host "Already installed: $model  skipping." -ForegroundColor Yellow
         continue
     }
 
     Write-Host ""
-    Write-Host "Загружаю $model. Другие модели не запускаются." -ForegroundColor Cyan
+    Write-Host "Downloading $model. Other models will not be started." -ForegroundColor Cyan
     & $ollama.Source pull $model
     if ($LASTEXITCODE -ne 0) {
-        throw "Загрузка $model завершилась с кодом $LASTEXITCODE. Следующие модели не загружались."
+        throw "Download of $model failed with exit code $LASTEXITCODE. No following models were downloaded."
     }
 
     $verified = @(Get-InstalledModelNames -ApiEndpoint $Endpoint)
     if ($verified -notcontains $model) {
-        throw "Ollama завершила pull, но модель $model не появилась в /api/tags. Проверь каталог вручную."
+        throw "Ollama completed pull, but model $model did not appear in /api/tags. Check the model list manually."
     }
 
-    Write-Host "Подтверждена установка: $model" -ForegroundColor Green
+    Write-Host "Installation verified: $model" -ForegroundColor Green
 }
 
 $finalModels = @(Get-InstalledModelNames -ApiEndpoint $Endpoint)
 Write-Host ""
-Write-Host "Проверка завершена. Найденные целевые модели:" -ForegroundColor Green
+Write-Host "Check completed. Target model status:" -ForegroundColor Green
 foreach ($model in $Models) {
     if ($finalModels -contains $model) {
         Write-Host "  INSTALLED  $model"
@@ -147,5 +147,5 @@ foreach ($model in $Models) {
 }
 
 Write-Host ""
-Write-Host "Важно: скрипт только скачивает модели. Он не загружает их в RAM, не запускает inference, не удаляет старые модели, не обновляет Ollama и не меняет настройки Windows."
-Write-Host "Перед тестированием каждой 4B-модели отдельно проверь свободную RAM. Не запускай обе модели одновременно."
+Write-Host "IMPORTANT: this script only downloads models. It does not load them into RAM, run inference, remove existing models, update Ollama, or change Windows settings."
+Write-Host "Before testing each 4B model, re-check free RAM separately. Do not run both models simultaneously."
