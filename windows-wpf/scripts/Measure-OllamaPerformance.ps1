@@ -173,7 +173,6 @@ $osInfo = Get-CimInstance Win32_OperatingSystem
 $cpuInfo = Get-CimInstance Win32_Processor | Select-Object -First 1
 $ollamaEnvironment = [ordered]@{}
 $safeOllamaEnvironmentNames = @(
-    "OLLAMA_HOST",
     "OLLAMA_KEEP_ALIVE",
     "OLLAMA_NUM_PARALLEL",
     "OLLAMA_MAX_LOADED_MODELS",
@@ -230,7 +229,14 @@ $cases = @(
 $results = [System.Collections.Generic.List[object]]::new()
 $fatalBenchmarkError = $null
 foreach ($model in $selected) {
-    $loadedBeforeModel = @(Get-LoadedOllamaModels -ApiEndpoint $Endpoint)
+    try {
+        $loadedBeforeModel = @(Get-LoadedOllamaModels -ApiEndpoint $Endpoint)
+    }
+    catch {
+        $fatalBenchmarkError = "Could not inspect Ollama runtime before testing ${model}: $($_.Exception.Message). No model was started by this benchmark iteration."
+        $results.Add([pscustomobject]@{ Model = $model; Test = "Aborted-RuntimeInspectionFailed"; Error = $fatalBenchmarkError })
+        break
+    }
     if ($loadedBeforeModel.Count -gt 0) {
         $fatalBenchmarkError = "Unexpected Ollama model(s) are loaded before testing ${model}: $($loadedBeforeModel -join ', '). No additional model was started."
         $results.Add([pscustomobject]@{ Model = $model; Test = "Aborted-ExternalModelLoaded"; Error = $fatalBenchmarkError })
@@ -265,7 +271,15 @@ foreach ($model in $selected) {
         $useThinking = [bool]$case.Think -and $supportsThinking
         $label = $case.Name
         if ($case.Think -and -not $supportsThinking) { $label += "-ThinkingUnsupported" }
-        $unexpectedLoadedModels = @(Get-LoadedOllamaModels -ApiEndpoint $Endpoint | Where-Object { $_ -ne $model })
+        try {
+            $loadedDuringCheck = @(Get-LoadedOllamaModels -ApiEndpoint $Endpoint)
+        }
+        catch {
+            $fatalBenchmarkError = "Could not inspect Ollama runtime during the benchmark for ${model}: $($_.Exception.Message). Remaining tests are stopped."
+            $results.Add([pscustomobject]@{ Model = $model; Test = "Aborted-RuntimeInspectionFailed"; Error = $fatalBenchmarkError })
+            break
+        }
+        $unexpectedLoadedModels = @($loadedDuringCheck | Where-Object { $_ -ne $model })
         if ($unexpectedLoadedModels.Count -gt 0) {
             $fatalBenchmarkError = "Another model was loaded during the benchmark: $($unexpectedLoadedModels -join ', '). Remaining tests are stopped to avoid concurrent model memory use."
             $results.Add([pscustomobject]@{ Model = $model; Test = "Aborted-ExternalModelLoaded"; Error = $fatalBenchmarkError })
