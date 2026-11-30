@@ -208,6 +208,26 @@ public static class AsterTaskDependencyStore
         await using var connection = database.CreateConnection();
         await connection.OpenAsync(cancellationToken);
         await using var command = connection.CreateCommand();
+        await using (var graphMarker = connection.CreateCommand())
+        {
+            graphMarker.CommandText = "SELECT 1 FROM AsterTaskDependencyPlans WHERE TaskId = $taskId;";
+            graphMarker.Parameters.AddWithValue("$taskId", taskId);
+            var hasExplicitGraph = await graphMarker.ExecuteScalarAsync(cancellationToken) is not null;
+            if (!hasExplicitGraph)
+            {
+                command.CommandText = """
+                    SELECT Position FROM AsterTaskSteps
+                    WHERE TaskId = $taskId AND Position < $position AND Status <> 'Completed'
+                    ORDER BY Position;
+                    """;
+                command.Parameters.AddWithValue("$taskId", taskId);
+                command.Parameters.AddWithValue("$position", position);
+                await using var legacyReader = await command.ExecuteReaderAsync(cancellationToken);
+                while (await legacyReader.ReadAsync(cancellationToken))
+                    unmet.Add(legacyReader.GetInt32(0));
+                return unmet;
+            }
+        }
         command.CommandText = """
             SELECT d.DependsOnPosition
             FROM AsterTaskStepDependencies d
