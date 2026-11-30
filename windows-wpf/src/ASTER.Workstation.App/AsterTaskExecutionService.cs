@@ -211,7 +211,7 @@ public static class AsterTaskExecutionService
                 """;
             insert.Parameters.AddWithValue("$taskId", taskId);
             insert.Parameters.AddWithValue("$tool", Limit(action.ToolName, 160));
-            insert.Parameters.AddWithValue("$status", Limit(action.Status, 40));
+            insert.Parameters.AddWithValue("$status", Limit(actionStatus, 40));
             insert.Parameters.AddWithValue("$summary", SanitizeStoredText(action.Summary, 500));
             insert.Parameters.AddWithValue("$now", now);
             insert.Parameters.AddWithValue("$stepPosition", stepPosition is null ? DBNull.Value : stepPosition.Value);
