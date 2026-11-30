@@ -35,6 +35,22 @@ public sealed class AsterPerformanceIntelligenceTests
     }
 
     [Fact]
+    public void ShouldUseSemanticMemory_SkipsEmbeddingForOrdinaryLongChatMessages()
+    {
+        Assert.False(AsterPerformanceIntelligenceService.ShouldUseSemanticMemory(
+            "Помоги мне составить список идей для следующего обновления приложения.",
+            "CHAT",
+            isFollowUp: false,
+            hasActiveTask: false));
+
+        Assert.True(AsterPerformanceIntelligenceService.ShouldUseSemanticMemory(
+            "Напомни, что мы решили по архитектуре.",
+            "CHAT",
+            isFollowUp: false,
+            hasActiveTask: false));
+    }
+
+    [Fact]
     public void BackfillThrottle_AllowsOnlyOneRunPerInterval()
     {
         AsterPerformanceIntelligenceService.ResetBackfillThrottleForTests();
