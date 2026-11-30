@@ -242,7 +242,7 @@ public static class AsterReasoningService
         var containsExplicitCommand = ExplicitActionCommandMarkers.Any(marker =>
             Regex.IsMatch(
                 value,
-                @"(?<![\\p{L}\\p{N}])" + Regex.Escape(marker) + @"(?![\\p{L}\\p{N}])",
+                @"(?<![\p{L}\p{N}])" + Regex.Escape(marker) + @"(?![\p{L}\p{N}])",
                 RegexOptions.IgnoreCase));
 
         return !containsExplicitCommand;
