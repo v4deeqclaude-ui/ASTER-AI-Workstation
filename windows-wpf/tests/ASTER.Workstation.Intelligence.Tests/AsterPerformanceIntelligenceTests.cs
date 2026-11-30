@@ -62,6 +62,35 @@ public sealed class AsterPerformanceIntelligenceTests
     }
 
     [Fact]
+    public async Task CaptureFromUserMessageAsync_PersistsDurableFactWithoutBlockingOnEmbedding()
+    {
+        var databasePath = Path.Combine(Path.GetTempPath(), $"aster-memory-capture-{Guid.NewGuid():N}.db");
+        try
+        {
+            var database = new SqliteDatabase(databasePath, pooling: false);
+            await database.InitializeAsync();
+            using var cancellation = new CancellationTokenSource();
+
+            await AsterMemoryService.CaptureFromUserMessageAsync(
+                database,
+                "CHAT",
+                "Запомни: я работаю над проектом ASTER.",
+                cancellationToken: cancellation.Token);
+
+            var entry = Assert.Single(await AsterMemoryService.GetActiveAsync(database));
+            Assert.Contains("проектом ASTER", entry.Fact, StringComparison.OrdinalIgnoreCase);
+            Assert.Null(entry.EmbeddingJson);
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            if (File.Exists(databasePath)) File.Delete(databasePath);
+            if (File.Exists(databasePath + "-wal")) File.Delete(databasePath + "-wal");
+            if (File.Exists(databasePath + "-shm")) File.Delete(databasePath + "-shm");
+        }
+    }
+
+    [Fact]
     public async Task MemorySearchQueriesOnlyActiveRowsAndCategoryLookupIsBounded()
     {
         var databasePath = Path.Combine(Path.GetTempPath(), $"aster-memory-perf-{Guid.NewGuid():N}.db");
