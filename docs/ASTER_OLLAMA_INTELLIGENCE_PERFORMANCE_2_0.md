@@ -26,13 +26,13 @@
 ### Local benchmark
 `scripts/Measure-OllamaPerformance.ps1` measures only Qwen3 models that are already installed:
 - first and repeated short response (the first run is not assumed to be cold because the model may already be loaded);
-- reasoning response;
-- coding response;
+- reasoning, coding, Russian-language, instruction-following, and conversation-memory cases;
+- a weighted quality rubric (25/20/15/15/15/10) saved with the JSON report; quality scores are intentionally left for review rather than fabricated by a timer.
 - wall time, model load time, token throughput, RAM snapshots, and Ollama process CPU time;
 - model metadata and Ollama version;
 - visible `OLLAMA_*` environment values and `ollama ps` runtime status, when the CLI is available.
 
-The script does not download or remove models, start Ollama, modify Windows environment variables, or change persistent Ollama settings. It writes JSON and CSV reports to the desktop. It requests a 10-minute model keep-alive during the test.
+The script does not download or remove models, start Ollama, modify Windows environment variables, or change persistent Ollama settings. It writes JSON and CSV reports to the desktop. Timing and resource metrics are calculated automatically; answer quality must be reviewed against the included rubric. It requests a 10-minute model keep-alive during the test.
 
 ## Current limitations / work still requiring local validation
 
