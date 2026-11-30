@@ -1,7 +1,7 @@
 ﻿[CmdletBinding()]
 param(
     [string]$Endpoint = "http://localhost:11434",
-    [string[]]$CandidateModels = @("qwen3:1.7b", "qwen3.5:2b", "qwen3.5:4b", "qwen3.5:9b"),
+    [string[]]$CandidateModels = @("qwen3:1.7b", "qwen3.5:2b", "qwen3.5:4b", "gemma3:4b", "qwen3.5:9b"),
     [int]$ContextTokens = 4096,
     [int]$MaxOutputTokens = 256,
     [int]$TimeoutSeconds = 600
