@@ -522,6 +522,14 @@ public partial class ChatWindow : UserControl
             }
 
             var configuredServers = ReadConfiguredMcpServers(_mcpServerNameFilter);
+            var inferenceDecision = AsterInferenceRouter.Select(
+                settings.OllamaModel,
+                text,
+                priorUserMessageForIntent,
+                forceDeepReasoning: configuredServers.Any(x => x.Enabled));
+            WorkspaceActivityLog.Write(
+                "INFERENCE_ROUTER",
+                $"Выбран профиль {inferenceDecision.Profile} для {settings.OllamaModel}: {inferenceDecision.Reason}");
             string answer;
             string providerDescription;
             var modelTimer = Stopwatch.StartNew();
@@ -575,13 +583,14 @@ public partial class ChatWindow : UserControl
                         var snapshot = await AsterTaskExecutionService.GetLatestAsync(_database, _workspaceKey);
                         if (snapshot is not null)
                             await Dispatcher.InvokeAsync(() => TaskProgressText.Text = AsterTaskExecutionService.FormatProgress(snapshot));
-                    });
+                    },
+                    think: inferenceDecision.Think);
                 providerDescription = $"MCP + {settings.OllamaModel}";
             }
             else
             {
                 answer = await SendWithOllamaRecoveryAsync(
-                    settings.OllamaEndpoint, settings.OllamaModel, history, cancellationToken);
+                    settings.OllamaEndpoint, settings.OllamaModel, history, cancellationToken, inferenceDecision.Think);
                 providerDescription = $"Локальная Qwen · {settings.OllamaModel}";
             }
             WorkspaceActivityLog.Write("PERFORMANCE",
@@ -888,7 +897,8 @@ public partial class ChatWindow : UserControl
         string endpoint,
         string model,
         IReadOnlyList<(string Role, string Content)> history,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool? think = null)
     {
         var monitor = OllamaConnectionMonitor.Shared;
         monitor.UpdateConfiguration(endpoint, model);
@@ -912,7 +922,7 @@ public partial class ChatWindow : UserControl
 
         try
         {
-            return await OllamaChatClient.SendAsync(endpoint, model, history, cancellationToken);
+            return await OllamaChatClient.SendAsync(endpoint, model, history, cancellationToken, think);
         }
         catch (HttpRequestException ex)
         {
