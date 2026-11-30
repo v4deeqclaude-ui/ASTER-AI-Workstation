@@ -271,6 +271,31 @@ public sealed class AsterTaskDependencyPlannerTests
         }
     }
 
+    [Fact]
+    public async Task TaskStep_CanPersistFailedStateWithoutCompletingTheTask()
+    {
+        var databasePath = Path.Combine(Path.GetTempPath(), $"aster-dependencies-failed-{Guid.NewGuid():N}.db");
+        try
+        {
+            var database = new SqliteDatabase(databasePath, pooling: false);
+            await database.InitializeAsync();
+            var taskId = await AsterTaskExecutionService.StartAsync(database, "CHAT", "Проверь проект.");
+            await AsterTaskExecutionService.SavePlanAsync(database, taskId, new[] { "Проверить проект" });
+
+            await AsterTaskExecutionService.UpdateStepStatusAsync(
+                database, taskId, 1, "Failed", "Проверка завершилась ошибкой.");
+
+            var snapshot = await AsterTaskExecutionService.GetLatestActiveAsync(database, "CHAT");
+            Assert.NotNull(snapshot);
+            Assert.Equal("Failed", snapshot!.Status);
+            Assert.False(await AsterTaskExecutionService.TryCompleteTaskAsync(database, taskId));
+        }
+        finally
+        {
+            DeleteDatabaseFiles(databasePath);
+        }
+    }
+
     private static void DeleteDatabaseFiles(string databasePath)
     {
         foreach (var suffix in new[] { "", "-wal", "-shm" })
