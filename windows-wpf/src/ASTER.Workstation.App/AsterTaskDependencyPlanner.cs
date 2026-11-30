@@ -70,9 +70,9 @@ public static class AsterTaskDependencyPlanner
         foreach (var position in positions.OrderBy(value => value))
         {
             var current = statuses.TryGetValue(position, out var value) ? value : "Pending";
-            if (PreservedStatuses.Contains(current))
+            if (string.Equals(current, "Skipped", StringComparison.OrdinalIgnoreCase))
             {
-                effective[position] = NormalizeStatus(current);
+                effective[position] = "Skipped";
                 continue;
             }
 
@@ -80,10 +80,24 @@ public static class AsterTaskDependencyPlanner
                 .Where(edge => edge.StepPosition == position)
                 .Select(edge => edge.DependsOnPosition)
                 .ToArray();
-            var ready = prerequisites.All(prerequisite =>
+            var prerequisitesCompleted = prerequisites.All(prerequisite =>
                 statuses.TryGetValue(prerequisite, out var prerequisiteStatus) &&
                 string.Equals(prerequisiteStatus, "Completed", StringComparison.OrdinalIgnoreCase));
-            effective[position] = ready ? "Ready" : "Blocked";
+            if (!prerequisitesCompleted)
+            {
+                // Even a previously completed/in-progress step is not trusted when its
+                // mandatory prerequisites are still unresolved.
+                effective[position] = "Blocked";
+                continue;
+            }
+
+            if (PreservedStatuses.Contains(current))
+            {
+                effective[position] = NormalizeStatus(current);
+                continue;
+            }
+
+            effective[position] = "Ready";
         }
 
         var readyPositions = effective
