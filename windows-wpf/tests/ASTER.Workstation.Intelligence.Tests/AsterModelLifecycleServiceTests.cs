@@ -40,13 +40,25 @@ public sealed class AsterModelLifecycleServiceTests
                 return Json(HttpStatusCode.OK, """{"models":[]}""");
             });
         var service = new AsterModelLifecycleService(new HttpClient(handler));
-        service.RecordSuccessfulUse("http://localhost:11434", "qwen3:1.7b");
+        service.RecordSuccessfulUse("http://localhost:11434", "qwen3:1.7b", trackForAutomaticUnload: true);
 
-        await service.PrepareModelRequestAsync("http://localhost:11434", "qwen3.5:4b");
+        await service.PrepareModelRequestAsync("http://localhost:11434", "qwen3.5:4b", allowAutomaticUnload: true);
 
         Assert.Equal(new[] { "POST /api/generate", "GET /api/ps" }, requests);
         Assert.Contains("keep_alive", handler.RequestBodies.Single());
         Assert.Contains("\"keep_alive\":0", handler.RequestBodies.Single());
+    }
+
+    [Fact]
+    public async Task PrepareModelRequest_KeepsAutomaticUnloadDisabledByDefault()
+    {
+        var handler = new QueueHandler(_ => throw new Xunit.Sdk.XunitException("No HTTP request expected."));
+        var service = new AsterModelLifecycleService(new HttpClient(handler));
+        service.RecordSuccessfulUse("http://localhost:11434", "qwen3:1.7b", trackForAutomaticUnload: true);
+
+        await service.PrepareModelRequestAsync("http://localhost:11434", "qwen3.5:4b");
+
+        Assert.Empty(handler.RequestBodies);
     }
 
     [Fact]
@@ -65,7 +77,7 @@ public sealed class AsterModelLifecycleServiceTests
     {
         var handler = new QueueHandler(_ => throw new Xunit.Sdk.XunitException("No HTTP request expected."));
         var service = new AsterModelLifecycleService(new HttpClient(handler));
-        service.RecordSuccessfulUse("http://localhost:11434", "qwen3.5:4b");
+        service.RecordSuccessfulUse("http://localhost:11434", "qwen3.5:4b", trackForAutomaticUnload: true);
 
         await service.PrepareModelRequestAsync("http://localhost:11434", "qwen3.5:4b");
 
