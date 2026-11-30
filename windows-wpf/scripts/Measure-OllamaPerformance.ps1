@@ -112,11 +112,11 @@ if ($selected.Count -eq 0) {
 $osInfo = Get-CimInstance Win32_OperatingSystem
 $cpuInfo = Get-CimInstance Win32_Processor | Select-Object -First 1
 $ollamaEnvironment = [ordered]@{}
-foreach ($scope in [Enum]::GetValues([EnvironmentVariableTarget])) {
-    $variables = [Environment]::GetEnvironmentVariables($scope)
+foreach ($scope in [Enum]::GetValues([System.EnvironmentVariableTarget])) {
+    $variables = [System.Environment]::GetEnvironmentVariables($scope)
     foreach ($key in $variables.Keys) {
         if ([string]$key -like "OLLAMA_*") {
-            $ollamaEnvironment["$scope.$key"] = [string]$variables[$key]
+            $ollamaEnvironment["${scope}.${key}"] = [string]$variables[$key]
         }
     }
 }
