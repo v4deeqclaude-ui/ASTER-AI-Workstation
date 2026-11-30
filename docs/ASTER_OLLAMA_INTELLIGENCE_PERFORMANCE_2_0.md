@@ -49,4 +49,4 @@ The script does not download or remove models, start Ollama, modify Windows envi
 3. Run the script in PowerShell. It tests only installed Qwen3 models.
 4. Send the generated JSON and CSV reports back for analysis.
 
-Default context is 4096 tokens. The script runs four cases per installed candidate model and can take several minutes, especially on CPU.
+Default context is 4096 tokens. The script runs seven cases per installed candidate model and can take several minutes, especially on CPU.
