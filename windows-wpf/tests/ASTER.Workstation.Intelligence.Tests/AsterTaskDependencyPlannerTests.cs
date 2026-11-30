@@ -263,6 +263,9 @@ public sealed class AsterTaskDependencyPlannerTests
             var action = Assert.Single(details!.Actions);
             Assert.Equal("RESPONSE_RECEIVED", action.Status);
             Assert.Equal("AwaitingVerification", details.Steps[1].Status);
+            await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                AsterTaskExecutionService.VerifyActionAsync(
+                    database, taskId, action.Id, "Попытка подтвердить этап раньше зависимости."));
             Assert.False(await AsterTaskExecutionService.TryCompleteTaskAsync(database, taskId));
         }
         finally
