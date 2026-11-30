@@ -119,12 +119,18 @@ public static class OllamaChatClient
             : 0d;
         var loadMilliseconds = ReadLong(response, "load_duration") / 1_000_000d;
         var profile = think == true ? "Deep" : think == false ? "Fast" : "ModelDefault";
+        var resources = AsterPerformanceManager.GetSnapshot();
+        var availableRamGb = resources.AvailablePhysicalMemoryBytes / 1024d / 1024d / 1024d;
+        var totalRamGb = resources.TotalPhysicalMemoryBytes / 1024d / 1024d / 1024d;
+        var ollamaRamGb = resources.OllamaWorkingSetBytes / 1024d / 1024d / 1024d;
 
         WorkspaceActivityLog.Write(
             "OLLAMA_PERFORMANCE",
             $"Модель: {model}; профиль: {profile}; очередь: {queueMilliseconds} мс; " +
             $"запрос: {wallMilliseconds} мс; загрузка модели: {loadMilliseconds:F0} мс; " +
-            $"генерация: {generatedTokens} токенов; скорость: {(tokensPerSecond > 0 ? tokensPerSecond.ToString("F2") : "н/д")} ток/с.");
+            $"генерация: {generatedTokens} токенов; скорость: {(tokensPerSecond > 0 ? tokensPerSecond.ToString("F2") : "н/д")} ток/с; " +
+            $"свободная RAM: {availableRamGb:F1}/{totalRamGb:F1} ГБ; Ollama RAM: {ollamaRamGb:F1} ГБ; " +
+            $"загрузка памяти: {resources.MemoryLoadPercent}%; CPU-процессы Ollama: {resources.OllamaProcessCount}.");
     }
 
     private static Uri NormalizeEndpoint(string endpoint)
