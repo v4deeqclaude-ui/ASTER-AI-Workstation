@@ -62,6 +62,16 @@ public sealed class AsterResourceIntelligenceTests
     }
 
     [Fact]
+    public async Task AcquireModelSlotAsync_TimesOutWhenQueueRemainsOccupied()
+    {
+        using var first = await AsterResourceIntelligenceService.AcquireModelSlotAsync();
+
+        await Assert.ThrowsAsync<TimeoutException>(async () =>
+            await AsterResourceIntelligenceService.AcquireModelSlotAsync(
+                timeout: TimeSpan.FromMilliseconds(50)));
+    }
+
+    [Fact]
     public async Task AcquireModelSlotAsync_ObservesCancellation()
     {
         using var first = await AsterResourceIntelligenceService.AcquireModelSlotAsync();
