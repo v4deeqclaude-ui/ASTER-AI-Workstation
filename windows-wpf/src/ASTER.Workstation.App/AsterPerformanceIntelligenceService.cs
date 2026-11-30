@@ -61,8 +61,11 @@ public static class AsterPerformanceIntelligenceService
         var tokenCount = Regex.Matches(normalized, @"[\p{L}\p{N}]{2,}").Count;
         if (tokenCount == 0) return false;
         if (isFollowUp || hasActiveTask) return true;
-        if (tokenCount >= 4) return true;
 
+        // Ordinary chat already receives lexical memory retrieval. Embedding every
+        // multi-word message adds a serialized Ollama request before the answer.
+        // Reserve semantic inference for explicit recall, follow-ups, active tasks,
+        // and non-chat workspaces where project context is materially useful.
         return !string.Equals(workspaceKey, "CHAT", StringComparison.OrdinalIgnoreCase) && tokenCount >= 2;
     }
 
