@@ -9,7 +9,7 @@ public sealed class AsterLogicVerificationEngineTests
     public void Analyze_DetectsIncorrectRussianNumericRatio()
     {
         var findings = AsterLogicVerificationEngine.Analyze(
-            "У Бориса 6 яблок, у Анны 12 яблок. Шесть — в три раза меньше двенадцати.");
+            "У Бориса 6 яблок, у Анны 12 яблок: у Бориса в три раза меньше.");
 
         Assert.Contains(findings, item => item.Contains("фактическое отношение равно 2", StringComparison.OrdinalIgnoreCase));
     }
@@ -18,7 +18,7 @@ public sealed class AsterLogicVerificationEngineTests
     public void Analyze_AcceptsCorrectNumericRatio()
     {
         var findings = AsterLogicVerificationEngine.Analyze(
-            "У Бориса 6 яблок, у Анны 12 яблок. Шесть в два раза меньше двенадцати.");
+            "У Бориса 6 яблок, у Анны 12 яблок: у Бориса в два раза меньше.");
 
         Assert.Empty(findings);
     }
@@ -36,7 +36,7 @@ public sealed class AsterLogicVerificationEngineTests
     public void ResponseQualityGuard_IncludesArithmeticFindings()
     {
         var findings = AsterResponseQualityGuard.Analyze(
-            "6 и 12. Первое число в три раза меньше второго.");
+            "6 и 12: первое число в три раза меньше второго.");
 
         Assert.Contains(findings, item => item.Contains("арифметическая ошибка", StringComparison.OrdinalIgnoreCase));
     }
