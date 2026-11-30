@@ -911,6 +911,18 @@ public partial class ChatWindow : UserControl
         {
             return await OllamaChatClient.SendAsync(endpoint, model, history, cancellationToken, think);
         }
+        catch (InvalidOperationException ex) when (AsterAnswerCompletionGuard.IsRetryableEmptyResponse(ex))
+        {
+            WorkspaceActivityLog.Write(
+                "ANSWER_COMPLETION",
+                "Модель не вернула пользовательский текст. Выполняется одна ограниченная повторная попытка без внутреннего режима рассуждения.");
+            var retryHistory = AsterAnswerCompletionGuard.BuildRetryHistory(history);
+            var completedAnswer = await OllamaChatClient.SendAsync(
+                endpoint, model, retryHistory, cancellationToken, think: false);
+            if (string.IsNullOrWhiteSpace(completedAnswer))
+                throw new InvalidOperationException("Модель повторно не вернула итоговый ответ. Сообщение сохранено в истории; попробуй ещё раз.");
+            return completedAnswer;
+        }
         catch (HttpRequestException ex)
         {
             WorkspaceActivityLog.Write("OLLAMA_RECOVERY", "Соединение прервалось во время запроса. Выполняется восстановление перед единственным повтором: " + ex.Message);
