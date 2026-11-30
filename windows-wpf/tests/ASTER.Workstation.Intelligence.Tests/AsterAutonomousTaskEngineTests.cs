@@ -21,6 +21,10 @@ public sealed class AsterAutonomousTaskEngineTests
             await AsterTaskExecutionService.SavePlanAsync(
                 database, taskId,
                 new[] { "Проверить активную сцену Unity", "Сохранить проверенный результат" });
+            // These checkpoints are independent in this scenario; the action
+            // verification, rather than a sequential dependency, blocks completion.
+            await AsterTaskDependencyStore.SaveDependenciesAsync(
+                database, taskId, Array.Empty<AsterTaskDependencyEdge>());
 
             var latest = await AsterTaskExecutionService.GetLatestActiveAsync(database, "UNITY");
             Assert.NotNull(latest);
