@@ -209,14 +209,43 @@ public static class AsterReasoningService
             string.Join("\n", questions.Select((question, index) => $"{index + 1}. {question}"));
     }
 
+    private static readonly string[] ExplicitActionCommandMarkers =
+    {
+        "удали", "удалите", "очисти", "очистите", "сбрось", "сбросьте",
+        "перезапиши", "перезапишите", "замени", "замените",
+        "опубликуй", "опубликуйте", "отправь", "отправьте",
+        "оплати", "оплатите", "купи", "купите", "объедини", "объедините",
+        "установи", "установите", "разверни", "разверните",
+        "создай", "создайте", "сделай", "сделайте", "измени", "измените",
+        "исправь", "исправьте", "добавь", "добавьте", "запусти", "запустите",
+        "подключи", "подключите", "настрой", "настройте", "собери", "соберите",
+        "проверь", "проверьте", "реализуй", "реализуйте", "напиши", "напишите",
+        "перенеси", "перенесите", "интегрируй", "интегрируйте",
+        "delete", "clear", "reset", "publish", "send", "pay", "buy", "install", "merge", "deploy"
+    };
+
     private static bool IsInformationalRequest(string goal)
     {
         var value = (goal ?? "").TrimStart();
-        return new[]
+        var hasInformationalOpening = new[]
         {
             "как ", "почему ", "что такое ", "объясни ", "расскажи ",
             "покажи как ", "можно ли ", "могу ли я "
         }.Any(prefix => value.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
+
+        if (!hasInformationalOpening)
+            return false;
+
+        // An explanatory opening must not mask a second, explicit command in the same request.
+        // Infinitives such as "как удалить" remain informational; imperatives such as "и удали"
+        // make the whole request an action that must pass the normal safety checks.
+        var containsExplicitCommand = ExplicitActionCommandMarkers.Any(marker =>
+            Regex.IsMatch(
+                value,
+                @"(?<![\\p{L}\\p{N}])" + Regex.Escape(marker) + @"(?![\\p{L}\\p{N}])",
+                RegexOptions.IgnoreCase));
+
+        return !containsExplicitCommand;
     }
 
     private static string RemoveNegatedRiskPhrases(string goal)
