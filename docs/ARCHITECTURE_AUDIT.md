@@ -119,3 +119,12 @@ CI не проверяет работу на локальном Ollama поль�
 Для commit `ae1739bfe2c7a15f609a86a0d2121f6990720f93` запущен новый CI run `46508017116`; на момент этого обновления он ожидает выполнения/завершения. Поэтому этот последний кодовый commit пока не имеет статуса VERIFIED.
 
 Ручной запуск на Ollama пользователя всё ещё не выполнялся. Не подтверждены фактическая выгрузка модели, корректное поведение при остановке сервера и содержимое отчёта на целевом ноутбуке.
+
+
+## 12. Итог CI для benchmark safety — 2026-11-30
+
+- Commit `d56621210b57e9e073e88c585ecb97bafdb29281`: полный CI SUCCESS, run `46507334222`.
+- Commit `ae1739bfe2c7a15f609a86a0d2121f6990720f93`: полный CI SUCCESS, run `46508017116`.
+- Для последнего кодового commit успешно прошли PowerShell syntax validation, .NET restore, ASTER Connect security tests, ASTER intelligence tests, Windows x64 publish, bundling и upload artifacts.
+- Текущий HEAD `feb6a33e31a82426bd87298ccb95ea2e3dd20639` — документационная синхронизация; код benchmark после CI не менялся.
+- Статус локального Ollama runtime: NOT VERIFIED. Требуется ручной прогон на компьютере пользователя.

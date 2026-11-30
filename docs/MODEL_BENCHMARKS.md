@@ -58,5 +58,8 @@
 - Ошибки проверки runtime inspection теперь записываются в отчёт и останавливают тестирование.
 - Неодобренные переменные окружения редактируются; `OLLAMA_HOST` не сохраняется открытым значением.
 - Полный CI прошёл для baseline safety commit `d56621210b57e9e073e88c585ecb97bafdb29281` (run `46507334222`).
-- Последний runtime-inspection guard commit `ae1739bfe2c7a15f609a86a0d2121f6990720f93` ожидает CI run `46508017116`.
+- Последний runtime-inspection guard commit `ae1739bfe2c7a15f609a86a0d2121f6990720f93` прошёл полный CI run `46508017116` (SUCCESS).
 - Это проверки кода и сборки, а не результат запуска на реальном Ollama. Runtime status остаётся NOT VERIFIED до локального прогона.
+
+
+Документационный HEAD после обновления: `feb6a33e31a82426bd87298ccb95ea2e3dd20639`; benchmark code не изменялся после успешного CI. Runtime на реальном Ollama по-прежнему не проверен.
