@@ -166,6 +166,24 @@ public partial class SettingsWindow : Window
             await OllamaConnectionMonitor.Shared.CheckNowAsync();
             LocalAiStatusText.Text = OllamaConnectionMonitor.Shared.Current.Message;
             AddConsoleLine(LocalAiStatusText.Text);
+
+            var modelSnapshot = await AsterModelLifecycleService.Shared.GetSnapshotAsync(
+                OllamaEndpointBox.Text.Trim().TrimEnd('/'));
+            if (!modelSnapshot.IsReachable)
+            {
+                AddConsoleLine("Мониторинг моделей Ollama недоступен: " + modelSnapshot.Warning);
+            }
+            else
+            {
+                var installedCount = modelSnapshot.Models.Count(model => model.IsInstalled);
+                var loadedCount = modelSnapshot.Models.Count(model => model.IsLoaded == true);
+                AddConsoleLine($"Модели Ollama: установлено {installedCount}; загружено в память {loadedCount}.");
+                foreach (var model in modelSnapshot.Models)
+                    AddConsoleLine($"  {model.Name}: {model.Description}" +
+                        (model.LoadedSizeBytes > 0 ? $" Размер в памяти: {model.LoadedSizeBytes / 1024d / 1024d / 1024d:F2} ГиБ." : ""));
+                if (!modelSnapshot.RunningStateKnown)
+                    AddConsoleLine("Внимание: состояние загрузки неизвестно. ASTER не будет считать такие модели выгруженными.");
+            }
         }
         catch (Exception ex)
         {
