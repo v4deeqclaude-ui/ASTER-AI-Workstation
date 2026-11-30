@@ -1,4 +1,4 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param(
     [string]$Endpoint = "http://localhost:11434",
     [string[]]$CandidateModels = @("qwen3:1.7b", "qwen3:4b", "qwen3:8b"),
