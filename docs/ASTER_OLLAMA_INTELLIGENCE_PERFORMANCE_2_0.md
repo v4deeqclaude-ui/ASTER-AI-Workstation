@@ -13,7 +13,8 @@
 ### Ollama request lifetime and measurements
 - Chat and MCP requests request `keep_alive=10m` so repeated requests can avoid unnecessary reloads.
 - Internal Qwen3 maintenance requests default to the fast profile unless a caller explicitly requests deeper reasoning.
-- Chat requests log queue wait, wall-clock request time, model load time, generated token count, and Ollama-reported tokens/second.
+- Chat requests log queue wait, wall-clock request time, model load time, generated token count, Ollama-reported tokens/second, available physical RAM, memory load, and Ollama process working set.
+- `AsterPerformanceManager` reads live Windows memory and Ollama process information without changing system settings. The startup resource profile now uses available physical RAM rather than the GC memory limit.
 - Existing cancellation and bounded model-slot waiting remain in place.
 
 ### Faster memory preparation
@@ -24,11 +25,12 @@
 
 ### Local benchmark
 `scripts/Measure-OllamaPerformance.ps1` measures only Qwen3 models that are already installed:
-- cold and warm short response;
+- first and repeated short response (the first run is not assumed to be cold because the model may already be loaded);
 - reasoning response;
 - coding response;
 - wall time, model load time, token throughput, RAM snapshots, and Ollama process CPU time;
-- model metadata and Ollama version.
+- model metadata and Ollama version;
+- visible `OLLAMA_*` environment values and `ollama ps` runtime status, when the CLI is available.
 
 The script does not download or remove models, start Ollama, modify Windows environment variables, or change persistent Ollama settings. It writes JSON and CSV reports to the desktop. It requests a 10-minute model keep-alive during the test.
 
