@@ -73,7 +73,7 @@ public sealed class AsterInferenceRouterTests
 
     [Theory]
     [InlineData("Объясни, почему первый запрос медленнее повторного.")]
-    [InlineData("Сравни два варианта архитектуры и объясни разницу.")]
+    [InlineData("Сравни два варианта и объясни разницу.")]
     public void Select_UsesBalancedModeForModerateAnalysis(string message)
     {
         var decision = AsterInferenceRouter.Select("qwen3:1.7b", message);
