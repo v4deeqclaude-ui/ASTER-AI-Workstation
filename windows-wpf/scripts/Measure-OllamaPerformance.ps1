@@ -1,7 +1,7 @@
 ﻿[CmdletBinding()]
 param(
     [string]$Endpoint = "http://localhost:11434",
-    [string[]]$CandidateModels = @("qwen3:1.7b", "qwen3:4b", "qwen3:8b"),
+    [string[]]$CandidateModels = @("qwen3:1.7b", "qwen3.5:2b", "qwen3.5:4b", "qwen3.5:9b"),
     [int]$ContextTokens = 4096,
     [int]$MaxOutputTokens = 256,
     [int]$TimeoutSeconds = 600
@@ -31,6 +31,15 @@ function Get-OllamaProcessSnapshot {
         OllamaCpuMilliseconds = [math]::Round($cpuMilliseconds, 1)
         AvailablePhysicalMemoryMB = [math]::Round(([double]$os.FreePhysicalMemory * 1KB) / 1MB, 1)
     }
+}
+
+function Get-MinimumAvailableMemoryMB {
+    param([Parameter(Mandatory = $true)][string]$Model)
+    if ($Model -match '(?i)qwen3\.5:9b') { return 11264 }
+    if ($Model -match '(?i)qwen3\.5:4b') { return 6656 }
+    if ($Model -match '(?i)qwen3\.5:2b') { return 4608 }
+    if ($Model -match '(?i)qwen3:1\.7b') { return 3072 }
+    return 6656
 }
 
 function Invoke-BenchmarkCase {
@@ -111,7 +120,7 @@ foreach ($candidate in $CandidateModels) {
 if ($selected.Count -eq 0) {
     Write-Host "Установленные модели:" -ForegroundColor Yellow
     $installed | ForEach-Object { Write-Host " - $_" }
-    throw "Не найдены тестовые модели Qwen3. Ничего не скачивалось и не устанавливалось."
+    throw "Не найдены указанные тестовые модели Ollama. Ничего не скачивалось и не устанавливалось."
 }
 $osInfo = Get-CimInstance Win32_OperatingSystem
 $cpuInfo = Get-CimInstance Win32_Processor | Select-Object -First 1
@@ -157,7 +166,23 @@ $cases = @(
 $results = [System.Collections.Generic.List[object]]::new()
 foreach ($model in $selected) {
     Write-Host ""
-    Write-Host "Тестируется модель: $model" -ForegroundColor Cyan
+    $minimumMemoryMB = Get-MinimumAvailableMemoryMB -Model $model
+    $availableMemoryMB = [math]::Round(([double](Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory * 1KB) / 1MB, 0)
+    if ($availableMemoryMB -lt $minimumMemoryMB) {
+        $skipReason = "Недостаточно свободной RAM для безопасного теста: доступно $availableMemoryMB MB, требуется не менее $minimumMemoryMB MB. Модель не запускалась."
+        Write-Warning "$model пропущена. $skipReason"
+        $results.Add([pscustomobject]@{
+            Model = $model
+            Test = "Skipped-InsufficientMemory"
+            Skipped = $true
+            AvailableRamMB = $availableMemoryMB
+            MinimumRequiredRamMB = $minimumMemoryMB
+            Error = $skipReason
+        })
+        continue
+    }
+
+    Write-Host "Тестируется модель: $model (свободно RAM: $availableMemoryMB MB; порог: $minimumMemoryMB MB)" -ForegroundColor Cyan
     $show = $null
     try { $show = Invoke-OllamaApi -Uri "$Endpoint/api/show" -Body @{ model = $model } }
     catch { Write-Warning "Не удалось получить метаданные модели $model через /api/show: $($_.Exception.Message)" }
