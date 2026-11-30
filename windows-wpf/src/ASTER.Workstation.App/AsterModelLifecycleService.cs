@@ -107,7 +107,8 @@ public sealed class AsterModelLifecycleService
     public async Task PrepareModelRequestAsync(
         string endpoint,
         string targetModel,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        bool allowAutomaticUnload = false)
     {
         if (string.IsNullOrWhiteSpace(targetModel))
             throw new ArgumentException("Не указана целевая модель.", nameof(targetModel));
@@ -117,6 +118,12 @@ public sealed class AsterModelLifecycleService
         await _stateGate.WaitAsync(cancellationToken);
         try
         {
+            if (!allowAutomaticUnload)
+            {
+                _lastManagedModelByEndpoint.Remove(endpointKey);
+                return;
+            }
+
             if (!_lastManagedModelByEndpoint.TryGetValue(endpointKey, out var previousModel) ||
                 string.Equals(previousModel, targetModel.Trim(), StringComparison.OrdinalIgnoreCase))
                 return;
@@ -133,13 +140,18 @@ public sealed class AsterModelLifecycleService
         }
     }
 
-    public void RecordSuccessfulUse(string endpoint, string model)
+    public void RecordSuccessfulUse(string endpoint, string model, bool trackForAutomaticUnload = false)
     {
-        if (string.IsNullOrWhiteSpace(model)) return;
         var baseUri = NormalizeEndpoint(endpoint);
         var endpointKey = baseUri.AbsoluteUri.TrimEnd('/');
         _stateGate.Wait();
-        try { _lastManagedModelByEndpoint[endpointKey] = model.Trim(); }
+        try
+        {
+            if (trackForAutomaticUnload && !string.IsNullOrWhiteSpace(model))
+                _lastManagedModelByEndpoint[endpointKey] = model.Trim();
+            else
+                _lastManagedModelByEndpoint.Remove(endpointKey);
+        }
         finally { _stateGate.Release(); }
     }
 
