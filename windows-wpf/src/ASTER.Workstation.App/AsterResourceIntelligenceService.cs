@@ -20,9 +20,17 @@ public static class AsterResourceIntelligenceService
     public static AsterResourceProfile GetProfile() => DetectedProfile.Value;
 
     public static async ValueTask<IDisposable> AcquireModelSlotAsync(
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        TimeSpan? timeout = null)
     {
-        await ModelRequestGate.WaitAsync(cancellationToken);
+        var waitTimeout = timeout ?? TimeSpan.FromMinutes(2);
+        if (waitTimeout <= TimeSpan.Zero)
+            throw new ArgumentOutOfRangeException(nameof(timeout), "Время ожидания очереди должно быть больше нуля.");
+
+        var acquired = await ModelRequestGate.WaitAsync(waitTimeout, cancellationToken);
+        if (!acquired)
+            throw new TimeoutException("Очередь локальной модели ASTER занята слишком долго. Запрос не был отправлен; попробуй ещё раз через несколько секунд.");
+
         return new ModelSlotLease();
     }
 
