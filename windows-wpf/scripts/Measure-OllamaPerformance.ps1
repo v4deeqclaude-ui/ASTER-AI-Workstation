@@ -228,7 +228,14 @@ $cases = @(
     @{ Name = "Memory"; Think = $false; Tokens = 64; Messages = @(@{ role = "user"; content = "Запомни для этой беседы: контрольное слово ASTER-73." }, @{ role = "assistant"; content = "Принял контрольное слово для текущей беседы." }, @{ role = "user"; content = "Какое контрольное слово я попросил запомнить? Ответь только им." }) }
 )
 $results = [System.Collections.Generic.List[object]]::new()
+$fatalBenchmarkError = $null
 foreach ($model in $selected) {
+    $loadedBeforeModel = @(Get-LoadedOllamaModels -ApiEndpoint $Endpoint)
+    if ($loadedBeforeModel.Count -gt 0) {
+        $fatalBenchmarkError = "Unexpected Ollama model(s) are loaded before testing $model: $($loadedBeforeModel -join ', '). No additional model was started."
+        $results.Add([pscustomobject]@{ Model = $model; Test = "Aborted-ExternalModelLoaded"; Error = $fatalBenchmarkError })
+        break
+    }
     Write-Host ""
     $minimumMemoryMB = Get-MinimumAvailableMemoryMB -Model $model
     $availableMemoryMB = [math]::Round(([double](Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory * 1KB) / 1MB, 0)
@@ -258,12 +265,14 @@ foreach ($model in $selected) {
         $useThinking = [bool]$case.Think -and $supportsThinking
         $label = $case.Name
         if ($case.Think -and -not $supportsThinking) { $label += "-ThinkingUnsupported" }
+        $unexpectedLoadedModels = @(Get-LoadedOllamaModels -ApiEndpoint $Endpoint | Where-Object { $_ -ne $model })
+        if ($unexpectedLoadedModels.Count -gt 0) {
+            $fatalBenchmarkError = "Another model was loaded during the benchmark: $($unexpectedLoadedModels -join ', '). Remaining tests are stopped to avoid concurrent model memory use."
+            $results.Add([pscustomobject]@{ Model = $model; Test = "Aborted-ExternalModelLoaded"; Error = $fatalBenchmarkError })
+            break
+        }
         Write-Host "  $label ..." -NoNewline
         try {
-            $unexpectedLoadedModels = @(Get-LoadedOllamaModels -ApiEndpoint $Endpoint | Where-Object { $_ -ne $model })
-            if ($unexpectedLoadedModels.Count -gt 0) {
-                throw "Another model was loaded during the benchmark: $($unexpectedLoadedModels -join ', '). Stopping to avoid concurrent model memory use."
-            }
             $result = Invoke-BenchmarkCase -Model $model -CaseName $label -Prompt $case.Prompt -Messages $case.Messages -Think $useThinking -OutputLimit $case.Tokens
             $results.Add($result)
             Write-Host -ForegroundColor Green -Object ("Benchmark result: " + [string]$result.WallMilliseconds + " ms; " + [string]$result.TokensPerSecond)
@@ -274,9 +283,22 @@ foreach ($model in $selected) {
         }
     }
 
-    Write-Host "Unloading benchmark model $model and verifying Ollama runtime..." -ForegroundColor Cyan
-    Stop-OllamaModelAndVerify -ApiEndpoint $Endpoint -Model $model
-    Write-Host "Unloaded and verified: $model" -ForegroundColor Green
+    Write-Host "Checking and unloading only the benchmark model $model..." -ForegroundColor Cyan
+    try {
+        $currentlyLoadedModels = @(Get-LoadedOllamaModels -ApiEndpoint $Endpoint)
+        if ($currentlyLoadedModels -contains $model) {
+            Stop-OllamaModelAndVerify -ApiEndpoint $Endpoint -Model $model
+            Write-Host "Unloaded and verified: $model" -ForegroundColor Green
+        }
+        else {
+            Write-Host "Benchmark model is not loaded; no unload request was sent." -ForegroundColor Yellow
+        }
+    }
+    catch {
+        $fatalBenchmarkError = "Could not verify safe unload for $model: $($_.Exception.Message)"
+        $results.Add([pscustomobject]@{ Model = $model; Test = "UnloadVerificationFailed"; Error = $fatalBenchmarkError })
+    }
+    if ($fatalBenchmarkError) { break }
 }
 $stamp = Get-Date -Format "yyyyMMdd-HHmmss"
 $desktop = [Environment]::GetFolderPath("Desktop")
@@ -284,6 +306,7 @@ $jsonPath = Join-Path $desktop "ASTER-Ollama-Benchmark-$stamp.json"
 $csvPath = Join-Path $desktop "ASTER-Ollama-Benchmark-$stamp.csv"
 [pscustomobject]@{
     Environment = $environment
+    FatalBenchmarkError = $fatalBenchmarkError
     QualityRubric = [ordered]@{
         Logic = 25
         Coding = 20
@@ -300,4 +323,7 @@ Write-Host ""
 Write-Host "Готово. Отчёты сохранены:" -ForegroundColor Green
 Write-Host $jsonPath
 Write-Host $csvPath
+if ($fatalBenchmarkError) {
+    Write-Warning "Benchmark остановлен для безопасности: $fatalBenchmarkError"
+}
 Write-Host "Скрипт не скачивал модели, не менял переменные Windows и не изменял настройки Ollama." -ForegroundColor Cyan
