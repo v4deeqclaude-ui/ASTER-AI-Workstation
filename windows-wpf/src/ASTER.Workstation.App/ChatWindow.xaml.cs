@@ -272,6 +272,12 @@ public partial class ChatWindow : UserControl
             MessageInput.Focus();
             return;
         }
+        _sendCancellation?.Dispose();
+        _sendCancellation = new CancellationTokenSource();
+        var cancellationToken = _sendCancellation.Token;
+        CancelButton.Visibility = Visibility.Visible;
+        CancelButton.IsEnabled = true;
+        StatusText.Text = "ASTER готовит запрос…";
         try
         {
             float[]? capturedEmbedding = null;
@@ -280,8 +286,9 @@ public partial class ChatWindow : UserControl
                 try
                 {
                     capturedEmbedding = await OllamaEmbeddingClient.GetEmbeddingAsync(
-                        settings.OllamaEndpoint, settings.OllamaEmbeddingModel, text);
+                        settings.OllamaEndpoint, settings.OllamaEmbeddingModel, text, cancellationToken);
                 }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
                 catch (Exception embeddingError)
                 {
                     WorkspaceActivityLog.Write("MEMORY", "Сохранение продолжится без семантического вектора: " + embeddingError.Message);
@@ -290,6 +297,22 @@ public partial class ChatWindow : UserControl
 
             await AsterMemoryService.CaptureFromUserMessageAsync(
                 _database, _workspaceKey, text, capturedEmbedding, settings.OllamaEmbeddingModel);
+            cancellationToken.ThrowIfCancellationRequested();
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            StatusText.Text = "Запрос отменён. Твоё сообщение сохранено в истории.";
+            AddMessage("system", "Запрос отменён пользователем. Сообщение сохранено — можно отправить его повторно.");
+            WorkspaceActivityLog.Write("CHAT", "Запрос отменён во время подготовки памяти; сообщение осталось в истории.");
+            _sending = false;
+            _sendCancellation.Dispose();
+            _sendCancellation = null;
+            CancelButton.Visibility = Visibility.Collapsed;
+            CancelButton.IsEnabled = true;
+            SendButton.IsEnabled = true;
+            MessageInput.IsEnabled = true;
+            MessageInput.Focus();
+            return;
         }
         catch (Exception memoryError)
         {
@@ -297,11 +320,6 @@ public partial class ChatWindow : UserControl
         }
         _attachments.Clear();
         UpdateAttachmentsLabel();
-        _sendCancellation?.Dispose();
-        _sendCancellation = new CancellationTokenSource();
-        var cancellationToken = _sendCancellation.Token;
-        CancelButton.Visibility = Visibility.Visible;
-        CancelButton.IsEnabled = true;
         StatusText.Text = "ASTER обращается к Qwen…";
         long? activeTaskId = null;
 
