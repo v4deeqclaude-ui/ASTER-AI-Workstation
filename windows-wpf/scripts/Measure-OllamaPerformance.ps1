@@ -34,12 +34,12 @@ function Get-OllamaProcessSnapshot {
 }
 
 function Invoke-BenchmarkCase {
-    param([string]$Model, [string]$CaseName, [string]$Prompt, [bool]$Think, [int]$OutputLimit)
+    param([string]$Model, [string]$CaseName, [string]$Prompt, [object[]]$Messages, [bool]$Think, [int]$OutputLimit)
     $before = Get-OllamaProcessSnapshot
     $timer = [System.Diagnostics.Stopwatch]::StartNew()
     $body = @{
         model = $Model
-        messages = @(@{ role = "user"; content = $Prompt })
+        messages = if ($Messages -and $Messages.Count -gt 0) { $Messages } else { @(@{ role = "user"; content = $Prompt }) }
         stream = $false
         think = $Think
         keep_alive = "10m"
@@ -145,7 +145,10 @@ $cases = @(
     @{ Name = "Quick-First"; Think = $false; Tokens = 64; Prompt = "Ответь строго одним словом: работает" },
     @{ Name = "Quick-Repeat"; Think = $false; Tokens = 64; Prompt = "Ответь строго одним словом: работает" },
     @{ Name = "Reasoning"; Think = $true; Tokens = $MaxOutputTokens; Prompt = "Реши задачу и кратко объясни вывод: у Анны вдвое больше яблок, чем у Бориса. Вместе у них 18 яблок. Сколько у каждого?" },
-    @{ Name = "Coding"; Think = $true; Tokens = $MaxOutputTokens; Prompt = "Напиши короткий C# метод, который безопасно делит два числа и возвращает false при делении на ноль. Добавь один пример вызова." }
+    @{ Name = "Coding"; Think = $true; Tokens = $MaxOutputTokens; Prompt = "Напиши короткий C# метод, который безопасно делит два числа и возвращает false при делении на ноль. Добавь один пример вызова." },
+    @{ Name = "Russian"; Think = $false; Tokens = 160; Prompt = "По-русски, двумя ясными предложениями объясни, почему резервное копирование важно перед обновлением программы." },
+    @{ Name = "InstructionFollowing"; Think = $false; Tokens = 64; Prompt = "Ответь строго одной строкой и без пояснений: STATUS=READY" },
+    @{ Name = "Memory"; Think = $false; Tokens = 64; Messages = @(@{ role = "user"; content = "Запомни для этой беседы: контрольное слово ASTER-73." }, @{ role = "assistant"; content = "Принял контрольное слово для текущей беседы." }, @{ role = "user"; content = "Какое контрольное слово я попросил запомнить? Ответь только им." }) }
 )
 $results = [System.Collections.Generic.List[object]]::new()
 foreach ($model in $selected) {
@@ -164,7 +167,7 @@ foreach ($model in $selected) {
         if ($case.Think -and -not $supportsThinking) { $label += "-ThinkingUnsupported" }
         Write-Host "  $label ..." -NoNewline
         try {
-            $result = Invoke-BenchmarkCase -Model $model -CaseName $label -Prompt $case.Prompt -Think $useThinking -OutputLimit $case.Tokens
+            $result = Invoke-BenchmarkCase -Model $model -CaseName $label -Prompt $case.Prompt -Messages $case.Messages -Think $useThinking -OutputLimit $case.Tokens
             $results.Add($result)
             Write-Host " $($result.WallMilliseconds) ms; $($result.TokensPerSecond) tok/s" -ForegroundColor Green
         }
@@ -178,7 +181,19 @@ $stamp = Get-Date -Format "yyyyMMdd-HHmmss"
 $desktop = [Environment]::GetFolderPath("Desktop")
 $jsonPath = Join-Path $desktop "ASTER-Ollama-Benchmark-$stamp.json"
 $csvPath = Join-Path $desktop "ASTER-Ollama-Benchmark-$stamp.csv"
-[pscustomobject]@{ Environment = $environment; Results = @($results) } | ConvertTo-Json -Depth 12 | Set-Content -Path $jsonPath -Encoding UTF8
+[pscustomobject]@{
+    Environment = $environment
+    QualityRubric = [ordered]@{
+        Logic = 25
+        Coding = 20
+        RussianLanguage = 15
+        InstructionFollowing = 15
+        Memory = 15
+        Speed = 10
+        Note = "Quality categories require review of saved answers; only timing and resource metrics are calculated automatically."
+    }
+    Results = @($results)
+} | ConvertTo-Json -Depth 12 | Set-Content -Path $jsonPath -Encoding UTF8
 $results | Export-Csv -Path $csvPath -NoTypeInformation -Encoding UTF8
 Write-Host ""
 Write-Host "Готово. Отчёты сохранены:" -ForegroundColor Green
