@@ -3,7 +3,8 @@ namespace ASTER.Workstation.App;
 public sealed record AsterInferenceDecision(
     bool? Think,
     string Profile,
-    string Reason);
+    string Reason,
+    int OutputTokenBudget = 512);
 
 /// <summary>
 /// Selects a lightweight or reasoning-oriented Ollama request profile.
@@ -40,14 +41,15 @@ public static class AsterInferenceRouter
             return new AsterInferenceDecision(
                 null,
                 "ModelDefault",
-                "Для выбранной модели режим thinking не задаётся автоматически.");
+                "Для выбранной модели режим thinking не задаётся автоматически.",
+                512);
         }
 
         if (forceFast)
-            return new AsterInferenceDecision(false, "Fast", "Быстрый режим принудительно выбран вызывающим компонентом.");
+            return new AsterInferenceDecision(false, "Fast", "Быстрый режим принудительно выбран вызывающим компонентом.", 256);
 
         if (forceDeepReasoning)
-            return new AsterInferenceDecision(true, "Deep", "Глубокое рассуждение требуется для текущей операции.");
+            return new AsterInferenceDecision(true, "Deep", "Глубокое рассуждение требуется для текущей операции.", 1024);
 
         var current = (message ?? "").Trim();
         if (current.Length == 0)
@@ -61,15 +63,26 @@ public static class AsterInferenceRouter
 
         var requiresDeepReasoning =
             intent.IsMultiStep ||
-            intent.Kind is AsterIntentKind.Troubleshoot or AsterIntentKind.Compare or
-                AsterIntentKind.Plan or AsterIntentKind.Create or AsterIntentKind.Modify or
-                AsterIntentKind.Execute ||
+            intent.Kind is AsterIntentKind.Troubleshoot or AsterIntentKind.Plan or
+                AsterIntentKind.Create or AsterIntentKind.Modify or AsterIntentKind.Execute ||
             effectiveText.Length >= 700 ||
             DeepReasoningMarkers.Any(marker => normalized.Contains(marker, StringComparison.Ordinal)) ||
             CodeMarkers.Any(marker => normalized.Contains(marker, StringComparison.Ordinal));
 
-        return requiresDeepReasoning
-            ? new AsterInferenceDecision(true, "Deep", "Обнаружена многоэтапная, техническая или аналитическая задача.")
-            : new AsterInferenceDecision(false, "Fast", "Простой или обычный запрос: глубокое рассуждение отключено для экономии времени.");
+        if (requiresDeepReasoning)
+            return new AsterInferenceDecision(true, "Deep",
+                "Обнаружена многоэтапная, техническая или сложная аналитическая задача.", 1024);
+
+        var requiresBalancedReasoning =
+            intent.Kind is AsterIntentKind.Explain or AsterIntentKind.Compare ||
+            effectiveText.Length >= 200 ||
+            new[] { "почему", "объясни", "сравни", "сравнение", "разница", "обоснуй" }
+                .Any(marker => normalized.Contains(marker, StringComparison.Ordinal));
+
+        return requiresBalancedReasoning
+            ? new AsterInferenceDecision(true, "Balanced",
+                "Нужен расширенный ответ без максимального бюджета глубокого режима.", 512)
+            : new AsterInferenceDecision(false, "Fast",
+                "Простой запрос: используется быстрый профиль с небольшим бюджетом ответа.", 256);
     }
 }
