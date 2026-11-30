@@ -34,6 +34,10 @@
                           Content="Автоматически выбирать модель по сложности и свободной RAM"
                           IsChecked="True" Margin="0,12,0,4" Foreground="{StaticResource TextBrush}"
                           ToolTip="ASTER переключается только на уже установленные модели и только при достаточном запасе оперативной памяти."/>
+                <CheckBox x:Name="AutomaticModelUnloadCheckBox"
+                          Content="Автоматически выгружать предыдущую модель ASTER при переключении"
+                          IsChecked="False" Margin="0,4,0,4" Foreground="{StaticResource TextBrush}"
+                          ToolTip="По умолчанию выключено. Включай только если ASTER — единственный клиент этой Ollama: API не показывает, использует ли другую модель стороннее приложение прямо сейчас."/>
                 <TextBlock Text="БЫСТРАЯ МОДЕЛЬ" FontSize="9" Foreground="{StaticResource AccentBrush}"
                            FontWeight="SemiBold" Margin="0,8,0,0"/>
                 <TextBox x:Name="OllamaFastModelBox" Text="qwen3.5:4b" Height="32" Padding="8" Margin="0,4,0,8"
