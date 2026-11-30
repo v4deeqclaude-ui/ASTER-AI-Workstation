@@ -85,6 +85,20 @@ jobs:
             $errors | ForEach-Object { Write-Error $_ }
             exit 1
           }
+      - name: Validate ASTER local model installer syntax
+        shell: pwsh
+        run: |
+          $tokens = $null
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile(
+            (Join-Path $PWD "windows-wpf/scripts/Install-ASTERLocalModels.ps1"),
+            [ref]$tokens,
+            [ref]$errors
+          ) | Out-Null
+          if ($errors.Count -gt 0) {
+            $errors | ForEach-Object { Write-Error $_ }
+            exit 1
+          }
       - name: Restore WPF dependencies
         run: dotnet restore windows-wpf/ASTER.Workstation.sln
       - name: Run ASTER Connect security tests
