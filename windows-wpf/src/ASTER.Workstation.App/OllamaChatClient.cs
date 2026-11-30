@@ -130,6 +130,7 @@ public static class OllamaChatClient
         var totalRamGb = resourcesAfter.TotalPhysicalMemoryBytes / 1024d / 1024d / 1024d;
         var ollamaRamBeforeGb = resourcesBefore.OllamaWorkingSetBytes / 1024d / 1024d / 1024d;
         var ollamaRamAfterGb = resourcesAfter.OllamaWorkingSetBytes / 1024d / 1024d / 1024d;
+        var ollamaPrivateRamAfterGb = resourcesAfter.OllamaPrivateMemoryBytes / 1024d / 1024d / 1024d;
         var cpuTimeDeltaMs = Math.Max(0, resourcesAfter.OllamaCpuTimeMilliseconds - resourcesBefore.OllamaCpuTimeMilliseconds);
 
         WorkspaceActivityLog.Write(
@@ -138,7 +139,8 @@ public static class OllamaChatClient
             $"запрос: {wallMilliseconds} мс; загрузка модели: {loadMilliseconds:F0} мс; " +
             $"генерация: {generatedTokens} токенов; скорость: {(tokensPerSecond > 0 ? tokensPerSecond.ToString("F2") : "н/д")} ток/с; " +
             $"свободная RAM: {availableRamBeforeGb:F1}→{availableRamAfterGb:F1}/{totalRamGb:F1} ГБ; " +
-            $"Ollama RAM: {ollamaRamBeforeGb:F1}→{ollamaRamAfterGb:F1} ГБ; " +
+            $"Ollama working set: {ollamaRamBeforeGb:F1}→{ollamaRamAfterGb:F1} ГБ; " +
+            $"private memory: {ollamaPrivateRamAfterGb:F1} ГБ; runner-процессов: {resourcesAfter.OllamaRunnerProcessCount}; " +
             $"загрузка памяти: {resourcesAfter.MemoryLoadPercent}%; CPU time Ollama: +{cpuTimeDeltaMs:F0} мс; " +
             $"процессов Ollama: {resourcesAfter.OllamaProcessCount}.");
     }
