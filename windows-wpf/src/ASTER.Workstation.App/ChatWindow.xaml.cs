@@ -280,23 +280,10 @@ public partial class ChatWindow : UserControl
         StatusText.Text = "ASTER готовит запрос…";
         try
         {
-            float[]? capturedEmbedding = null;
-            if (AsterMemoryService.TryBuildMemoryCandidate(text, out _, out _, out _))
-            {
-                try
-                {
-                    capturedEmbedding = await OllamaEmbeddingClient.GetEmbeddingAsync(
-                        settings.OllamaEndpoint, settings.OllamaEmbeddingModel, text, cancellationToken);
-                }
-                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
-                catch (Exception embeddingError)
-                {
-                    WorkspaceActivityLog.Write("MEMORY", "Сохранение продолжится без семантического вектора: " + embeddingError.Message);
-                }
-            }
-
+            // Persist durable facts without generating an embedding before the answer.
+            // Semantic vectors can be created later during explicit memory retrieval/backfill.
             await AsterMemoryService.CaptureFromUserMessageAsync(
-                _database, _workspaceKey, text, capturedEmbedding, settings.OllamaEmbeddingModel);
+                _database, _workspaceKey, text, cancellationToken: cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
