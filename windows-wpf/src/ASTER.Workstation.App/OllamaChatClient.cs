@@ -34,7 +34,8 @@ public static class OllamaChatClient
         IReadOnlyList<(string Role, string Content)> history,
         CancellationToken cancellationToken = default,
         bool? think = null,
-        string keepAlive = "10m")
+        string keepAlive = "10m",
+        int? outputTokenBudget = null)
     {
         if (string.IsNullOrWhiteSpace(model))
             throw new InvalidOperationException("Не указана локальная модель Ollama.");
@@ -56,6 +57,9 @@ public static class OllamaChatClient
             ["stream"] = false,
             ["keep_alive"] = string.IsNullOrWhiteSpace(keepAlive) ? "10m" : keepAlive.Trim()
         };
+
+        if (outputTokenBudget.HasValue)
+            payload["options"] = new { num_predict = Math.Clamp(outputTokenBudget.Value, 64, 4096) };
 
         // Qwen3 defaults to thinking mode. Internal maintenance requests use the fast
         // profile unless the caller explicitly requests deeper reasoning.
