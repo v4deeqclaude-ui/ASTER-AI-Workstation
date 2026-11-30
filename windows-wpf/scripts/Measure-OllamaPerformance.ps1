@@ -142,8 +142,8 @@ $environment = [pscustomobject]@{
     TestedModels = $selected
 }
 $cases = @(
-    @{ Name = "Quick-Cold"; Think = $false; Tokens = 64; Prompt = "Ответь строго одним словом: работает" },
-    @{ Name = "Quick-Warm"; Think = $false; Tokens = 64; Prompt = "Ответь строго одним словом: работает" },
+    @{ Name = "Quick-First"; Think = $false; Tokens = 64; Prompt = "Ответь строго одним словом: работает" },
+    @{ Name = "Quick-Repeat"; Think = $false; Tokens = 64; Prompt = "Ответь строго одним словом: работает" },
     @{ Name = "Reasoning"; Think = $true; Tokens = $MaxOutputTokens; Prompt = "Реши задачу и кратко объясни вывод: у Анны вдвое больше яблок, чем у Бориса. Вместе у них 18 яблок. Сколько у каждого?" },
     @{ Name = "Coding"; Think = $true; Tokens = $MaxOutputTokens; Prompt = "Напиши короткий C# метод, который безопасно делит два числа и возвращает false при делении на ноль. Добавь один пример вызова." }
 )
