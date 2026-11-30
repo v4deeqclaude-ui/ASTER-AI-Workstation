@@ -132,8 +132,9 @@ The guarded downloader is available at `windows-wpf/scripts/Install-ASTERLocalMo
 Run it from a normal, non-elevated PowerShell session:
 
 ```powershell
-Set-ExecutionPolicy -Scope Process Bypass
-& "$env:USERPROFILE\Downloads\Install-ASTERLocalModels.ps1"
+$script = Join-Path $env:USERPROFILE "Downloads\Install-ASTERLocalModels.ps1"
+Invoke-WebRequest -Uri "https://raw.githubusercontent.com/v4deeqclaude-ui/ASTER-AI-Workstation/feature/aster-local-model-validation-1.0/windows-wpf/scripts/Install-ASTERLocalModels.ps1" -OutFile $script
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File $script
 ```
 
 The repository copy should first be downloaded from the current development branch. The script:
