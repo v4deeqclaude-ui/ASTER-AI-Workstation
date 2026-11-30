@@ -192,6 +192,16 @@ public static class AsterTaskExecutionService
                 stepPosition = Convert.ToInt32(positionValue);
         }
 
+        if (actionStatus is "VERIFIED" or "USER_VERIFIED" &&
+            stepPosition is int dependencyPosition &&
+            !await AsterTaskDependencyStore.CanMarkStepCompletedAsync(
+                database, taskId, dependencyPosition, cancellationToken))
+        {
+            // The tool may already have returned, but an out-of-order result is not
+            // allowed to complete this step or authorize downstream work.
+            actionStatus = "RESPONSE_RECEIVED";
+        }
+
         await using (var insert = connection.CreateCommand())
         {
             insert.Transaction = transaction;
@@ -540,6 +550,10 @@ public static class AsterTaskExecutionService
             string.Equals(value, status, StringComparison.OrdinalIgnoreCase));
         if (normalizedStatus is null)
             throw new ArgumentException("Недопустимый статус этапа задачи.", nameof(status));
+        if (normalizedStatus == "Completed" &&
+            !await AsterTaskDependencyStore.CanMarkStepCompletedAsync(
+                database, taskId, position, cancellationToken))
+            throw new InvalidOperationException("Нельзя завершить этап до подтверждённого выполнения всех его зависимостей.");
 
         await using var connection = database.CreateConnection();
         await connection.OpenAsync(cancellationToken);
@@ -621,6 +635,11 @@ public static class AsterTaskExecutionService
                 stepPosition = Convert.ToInt32(positionValue);
         }
 
+        if (stepPosition is int verifiedPosition &&
+            !await AsterTaskDependencyStore.CanMarkStepCompletedAsync(
+                database, taskId, verifiedPosition, cancellationToken))
+            throw new InvalidOperationException("Нельзя подтвердить этап до завершения его обязательных зависимостей.");
+
         await using (var verify = connection.CreateCommand())
         {
             verify.Transaction = transaction;
@@ -663,6 +682,10 @@ public static class AsterTaskExecutionService
         long taskId,
         CancellationToken cancellationToken = default)
     {
+        var dependencyPlan = await AsterTaskDependencyStore.GetPlanAsync(database, taskId, cancellationToken);
+        if (!dependencyPlan.IsValid || dependencyPlan.BlockedPositions.Count > 0)
+            return false;
+
         await using var connection = database.CreateConnection();
         await connection.OpenAsync(cancellationToken);
         await using var check = connection.CreateCommand();
