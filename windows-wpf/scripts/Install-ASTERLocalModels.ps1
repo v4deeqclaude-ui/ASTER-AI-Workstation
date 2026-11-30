@@ -63,6 +63,7 @@ else {
 try {
     $apiVersion = Invoke-RestMethod -Uri "$Endpoint/api/version" -TimeoutSec 10
     $installed = @(Get-InstalledModelNames -ApiEndpoint $Endpoint)
+    Write-Host "Уже установленные модели: $($installed -join ", ")"
     try {
         $running = Invoke-RestMethod -Uri "$Endpoint/api/ps" -TimeoutSec 10
         $runningNames = @($running.models | ForEach-Object { [string]$_.name })
