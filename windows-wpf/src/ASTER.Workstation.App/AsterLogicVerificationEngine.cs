@@ -10,11 +10,11 @@ namespace ASTER.Workstation.App;
 public static class AsterLogicVerificationEngine
 {
     private static readonly Regex RatioClaim = new(
-        @"\bв\s+(?<factor>\d+(?:[.,]\d+)?|один|одна|одно|двух|две|два|трех|трёх|три|четырех|четырёх|четыре|пяти|пять|шести|шесть|семи|семь|восьми|восемь|девяти|девять|десяти|десять)\s+раз(?:а)?\s+(?<direction>меньше|больше)\b",
+        @"в\s+(?<factor>\d+(?:[.,]\d+)?|один|одна|одно|двух|две|два|трех|трёх|три|четырех|четырёх|четыре|пяти|пять|шести|шесть|семи|семь|восьми|восемь|девяти|девять|десяти|десять)\s+раза?\s+(?<direction>меньше|больше)",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
     private static readonly Regex Number = new(
-        @"(?<![\p{L}\d])\d+(?:[.,]\d+)?(?![\p{L}\d])",
+        @"\d+(?:[.,]\d+)?",
         RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
     private static readonly IReadOnlyDictionary<string, double> NumberWords =
