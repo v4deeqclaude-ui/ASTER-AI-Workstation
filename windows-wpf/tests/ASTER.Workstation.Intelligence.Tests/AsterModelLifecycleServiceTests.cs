@@ -56,7 +56,7 @@ public sealed class AsterModelLifecycleServiceTests
         var service = new AsterModelLifecycleService(new HttpClient(handler));
         service.RecordSuccessfulUse("http://localhost:11434", "qwen3:1.7b", trackForAutomaticUnload: true);
 
-        await service.PrepareModelRequestAsync("http://localhost:11434", "qwen3.5:4b", allowAutomaticUnload: true);
+        await service.PrepareModelRequestAsync("http://localhost:11434", "qwen3.5:4b");
 
         Assert.Empty(handler.RequestBodies);
     }
