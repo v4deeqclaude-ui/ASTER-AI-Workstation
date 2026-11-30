@@ -9,6 +9,7 @@ on:
       - feature/aster-ai-chat-0.2
       - feature/aster-chatgpt-plan-auth
       - fix/aster-oauth-diagnostics-2026-11
+      - fix/aster-ollama-benchmark-unload-1.0
       - feature/aster-neon-future-ui
       - feature/aster-v04-deep-space
       - feature/aster-v05-plugin-marketplace
