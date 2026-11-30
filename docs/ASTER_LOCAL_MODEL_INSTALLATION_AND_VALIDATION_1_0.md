@@ -64,12 +64,17 @@ Downloading a model and loading it into memory are separate operations. A succes
 The benchmark:
 
 - does not download or delete models;
+- refuses to start if `/api/ps` reports a model already loaded, so it does not unload a model started by the user or another application;
 - checks which candidates are already installed;
-- checks available RAM before each model;
-- skips a model if its configured memory threshold is not met;
+- checks available RAM before each model and skips a model if its configured memory threshold is not met;
 - checks model metadata before requesting Qwen thinking mode;
+- runs one candidate at a time, keeps that candidate available for its test cases, then requests unload with `keep_alive=0`;
+- verifies through `/api/ps` that the tested model is no longer loaded before proceeding to the next candidate;
+- stops if another model appears during the benchmark or if unload cannot be verified;
 - saves JSON and CSV reports to the desktop;
 - reports timing and resource metrics separately from human-reviewed answer quality.
+
+The script only unloads a model after it has started testing that candidate. It does not unload arbitrary models found in Ollama.
 
 The 4B benchmark threshold is 6.5 GiB of available physical RAM. The previous diagnostic showed approximately 5.92 GB free, so a fresh measurement is required; if the same amount is still available, the benchmark should skip the 4B inference tests.
 
