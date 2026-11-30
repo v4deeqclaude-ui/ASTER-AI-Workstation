@@ -57,7 +57,7 @@ public static class AsterResourceIntelligenceService
 
     private static AsterResourceProfile DetectProfile()
     {
-        var memory = GC.GetGCMemoryInfo().TotalAvailableMemoryBytes;
+        var memory = AsterPerformanceManager.GetAvailablePhysicalMemoryBytes();
         return CreateProfile(memory, Environment.ProcessorCount);
     }
 
