@@ -37,9 +37,13 @@ function Invoke-BenchmarkCase {
     param([string]$Model, [string]$CaseName, [string]$Prompt, [object[]]$Messages, [bool]$Think, [int]$OutputLimit)
     $before = Get-OllamaProcessSnapshot
     $timer = [System.Diagnostics.Stopwatch]::StartNew()
+    $requestMessages = @(@{ role = "user"; content = $Prompt })
+    if ($null -ne $Messages -and $Messages.Count -gt 0) {
+        $requestMessages = $Messages
+    }
     $body = @{
         model = $Model
-        messages = if ($Messages -and $Messages.Count -gt 0) { $Messages } else { @(@{ role = "user"; content = $Prompt }) }
+        messages = $requestMessages
         stream = $false
         think = $Think
         keep_alive = "10m"
@@ -169,7 +173,7 @@ foreach ($model in $selected) {
         try {
             $result = Invoke-BenchmarkCase -Model $model -CaseName $label -Prompt $case.Prompt -Messages $case.Messages -Think $useThinking -OutputLimit $case.Tokens
             $results.Add($result)
-            Write-Host (" {0} ms; {1} tok/s" -f $result.WallMilliseconds, $result.TokensPerSecond) -ForegroundColor Green
+            Write-Host (" " + $result.WallMilliseconds + " ms; " + $result.TokensPerSecond + " tokens/sec") -ForegroundColor Green
         }
         catch {
             $results.Add([pscustomobject]@{ Model = $model; Test = $label; Think = $useThinking; Error = $_.Exception.Message })
