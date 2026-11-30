@@ -515,7 +515,7 @@ public partial class ChatWindow : UserControl
             }
 
             var configuredServers = ReadConfiguredMcpServers(_mcpServerNameFilter);
-            var configuredModel = configuredModel;
+            var configuredModel = settings.OllamaModel;
             var inferenceDecision = AsterInferenceRouter.Select(
                 configuredModel,
                 text,
