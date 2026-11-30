@@ -17,7 +17,6 @@ public static class AsterTaskDependencyStore
     {
         await using var connection = database.CreateConnection();
         await connection.OpenAsync(cancellationToken);
-        await EnsureSchemaAsync(connection, cancellationToken);
 
         var positions = new List<int>();
         var statuses = new Dictionary<int, string>();
@@ -227,30 +226,4 @@ public static class AsterTaskDependencyStore
         return unmet;
     }
 
-    private static async Task EnsureSchemaAsync(SqliteConnection connection, CancellationToken cancellationToken)
-    {
-        await using var command = connection.CreateCommand();
-        command.CommandText = """
-            CREATE TABLE IF NOT EXISTS AsterTaskDependencyPlans (
-                TaskId INTEGER NOT NULL PRIMARY KEY,
-                GraphVersion INTEGER NOT NULL DEFAULT 1,
-                UpdatedUtc TEXT NOT NULL,
-                FOREIGN KEY (TaskId) REFERENCES AsterTaskRuns(Id) ON DELETE CASCADE
-            );
-            CREATE TABLE IF NOT EXISTS AsterTaskStepDependencies (
-                TaskId INTEGER NOT NULL,
-                StepPosition INTEGER NOT NULL,
-                DependsOnPosition INTEGER NOT NULL,
-                PRIMARY KEY (TaskId, StepPosition, DependsOnPosition),
-                CHECK (StepPosition <> DependsOnPosition),
-                FOREIGN KEY (TaskId, StepPosition)
-                    REFERENCES AsterTaskSteps(TaskId, Position) ON DELETE CASCADE,
-                FOREIGN KEY (TaskId, DependsOnPosition)
-                    REFERENCES AsterTaskSteps(TaskId, Position) ON DELETE CASCADE
-            );
-            CREATE INDEX IF NOT EXISTS IX_AsterTaskStepDependencies_Prerequisite
-                ON AsterTaskStepDependencies(TaskId, DependsOnPosition);
-            """;
-        await command.ExecuteNonQueryAsync(cancellationToken);
-    }
 }
