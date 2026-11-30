@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net.Http;
 using System.Text;
 using System.Text.Json;
@@ -31,7 +32,9 @@ public static class OllamaChatClient
         string endpoint,
         string model,
         IReadOnlyList<(string Role, string Content)> history,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        bool? think = null,
+        string keepAlive = "10m")
     {
         if (string.IsNullOrWhiteSpace(model))
             throw new InvalidOperationException("Не указана локальная модель Ollama.");
@@ -46,12 +49,30 @@ public static class OllamaChatClient
             content = item.Content
         }).ToArray();
 
-        var payload = JsonSerializer.Serialize(new { model, messages, stream = false });
+        var payload = new Dictionary<string, object?>
+        {
+            ["model"] = model,
+            ["messages"] = messages,
+            ["stream"] = false,
+            ["keep_alive"] = string.IsNullOrWhiteSpace(keepAlive) ? "10m" : keepAlive.Trim()
+        };
+
+        // Qwen3 defaults to thinking mode. Internal maintenance requests use the fast
+        // profile unless the caller explicitly requests deeper reasoning.
+        if (model.Contains("qwen3", StringComparison.OrdinalIgnoreCase))
+            payload["think"] = think ?? false;
+        else if (think.HasValue)
+            payload["think"] = think.Value;
+
         using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(baseUri, "api/chat"))
         {
-            Content = new StringContent(payload, Encoding.UTF8, "application/json")
+            Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json")
         };
+
+        var queueTimer = Stopwatch.StartNew();
         using var modelSlot = await AsterResourceIntelligenceService.AcquireModelSlotAsync(effectiveToken);
+        var queueMilliseconds = queueTimer.ElapsedMilliseconds;
+        var requestTimer = Stopwatch.StartNew();
         using var response = await Http.SendAsync(request, effectiveToken);
         var body = await response.Content.ReadAsStringAsync(effectiveToken);
         if (!response.IsSuccessStatusCode)
@@ -72,9 +93,38 @@ public static class OllamaChatClient
             content.ValueKind == JsonValueKind.String)
         {
             var answer = content.GetString();
-            if (!string.IsNullOrWhiteSpace(answer)) return answer.Trim();
+            if (!string.IsNullOrWhiteSpace(answer))
+            {
+                WritePerformanceMetrics(document.RootElement, model, think, queueMilliseconds, requestTimer.ElapsedMilliseconds);
+                return answer.Trim();
+            }
         }
         throw new InvalidOperationException("Ollama вернул пустой ответ. Проверь выбранную модель.");
+    }
+
+    private static void WritePerformanceMetrics(
+        JsonElement response,
+        string model,
+        bool? think,
+        long queueMilliseconds,
+        long wallMilliseconds)
+    {
+        static long ReadLong(JsonElement element, string property) =>
+            element.TryGetProperty(property, out var value) && value.TryGetInt64(out var number) ? number : 0;
+
+        var generatedTokens = ReadLong(response, "eval_count");
+        var generationNanoseconds = ReadLong(response, "eval_duration");
+        var tokensPerSecond = generationNanoseconds > 0
+            ? generatedTokens / (generationNanoseconds / 1_000_000_000d)
+            : 0d;
+        var loadMilliseconds = ReadLong(response, "load_duration") / 1_000_000d;
+        var profile = think == true ? "Deep" : think == false ? "Fast" : "ModelDefault";
+
+        WorkspaceActivityLog.Write(
+            "OLLAMA_PERFORMANCE",
+            $"Модель: {model}; профиль: {profile}; очередь: {queueMilliseconds} мс; " +
+            $"запрос: {wallMilliseconds} мс; загрузка модели: {loadMilliseconds:F0} мс; " +
+            $"генерация: {generatedTokens} токенов; скорость: {(tokensPerSecond > 0 ? tokensPerSecond.ToString("F2") : "н/д")} ток/с.");
     }
 
     private static Uri NormalizeEndpoint(string endpoint)
