@@ -67,7 +67,7 @@ public static class AsterTaskExecutionService
     public static IReadOnlyList<string> ExtractPlanSteps(string answer, string goal)
     {
         var steps = PlanLine.Matches(answer ?? "")
-            .Select(match => SanitizeStoredText(Regex.Replace(match.Groups[1].Value.Trim(), @"\s+", " "), 240))
+            .Select(match => SanitizeStoredText(Regex.Replace(Regex.Replace(match.Groups[1].Value.Trim(), @"\s*(?:\[|\()\s*(?:зависит от|depends on)\s*[:=].*?(?:\]|\))\s*$", "", RegexOptions.IgnoreCase), @"\s+", " "), 240))
             .Where(value => value.Length is >= 8 and <= 240)
             .Where(value => !value.StartsWith("готово:", StringComparison.OrdinalIgnoreCase) &&
                 !value.StartsWith("проверено:", StringComparison.OrdinalIgnoreCase) &&
