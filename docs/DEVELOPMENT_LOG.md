@@ -26,3 +26,11 @@
 - При аудите обнаружено, что benchmark JSON сохранял значения всех переменных окружения `OLLAMA_*`, включая потенциально чувствительные.
 - Изменено сохранение окружения: значения сохраняются только для ограниченного списка технических параметров; остальные значения заменяются на `[REDACTED]`.
 - Изменение ожидает повторной проверки CI вместе с benchmark safety fix.
+
+## 2026-11-30 — Benchmark abort and cleanup hardening
+
+- A follow-up code review found that an unexpected externally loaded model was being recorded as an ordinary failed test, allowing the benchmark loop to continue attempting later cases.
+- The benchmark now checks for external model activity outside the per-case error handler, stops remaining tests immediately, and unloads only the model being benchmarked when it is actually listed by Ollama.
+- Unload verification failures are recorded in the JSON report and stop subsequent model tests; they are not silently ignored.
+- The JSON report now includes a top-level fatal benchmark error field when safety checks abort the run.
+- This is a static code change. Local Ollama runtime behavior remains unverified until tested on the user's computer.
