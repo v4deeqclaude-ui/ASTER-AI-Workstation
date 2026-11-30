@@ -79,7 +79,7 @@ public sealed class AsterModelLifecycleServiceTests
         var service = new AsterModelLifecycleService(new HttpClient(handler));
         service.RecordSuccessfulUse("http://localhost:11434", "qwen3.5:4b", trackForAutomaticUnload: true);
 
-        await service.PrepareModelRequestAsync("http://localhost:11434", "qwen3.5:4b");
+        await service.PrepareModelRequestAsync("http://localhost:11434", "qwen3.5:4b", allowAutomaticUnload: true);
 
         Assert.Empty(handler.RequestBodies);
     }
@@ -94,7 +94,7 @@ public sealed class AsterModelLifecycleServiceTests
         service.RecordSuccessfulUse("http://localhost:11434", "qwen3:1.7b", trackForAutomaticUnload: true);
 
         var error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            service.PrepareModelRequestAsync("http://localhost:11434", "qwen3.5:4b"));
+            service.PrepareModelRequestAsync("http://localhost:11434", "qwen3.5:4b", allowAutomaticUnload: true));
 
         Assert.Contains("всё ещё присутствует", error.Message);
     }
