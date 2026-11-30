@@ -402,6 +402,10 @@ public partial class ChatWindow : UserControl
 
             var promptTimer = Stopwatch.StartNew();
             var activeTaskContext = await AsterTaskExecutionService.BuildResumeContextAsync(_database, _workspaceKey);
+            var dependencyContext = await AsterTaskDependencyStore.BuildContextAsync(_database, _workspaceKey);
+            if (!string.IsNullOrWhiteSpace(dependencyContext))
+                activeTaskContext = string.Join(Environment.NewLine + Environment.NewLine,
+                    new[] { activeTaskContext, dependencyContext }.Where(value => !string.IsNullOrWhiteSpace(value)));
             var intelligencePrompt = AsterIntelligenceService.BuildSystemPrompt(
                 _workspaceKey, _sectionTitle, _systemPrompt, memories, text, priorUserMessageForIntent,
                 conversationContext.PriorAssistantContext, conversationContext.IsNegativeReply, activeTaskContext);
@@ -477,9 +481,11 @@ public partial class ChatWindow : UserControl
                 await SaveMessageAsync("assistant", directResponse);
                 if (activeTaskId is long musicTaskId)
                 {
-                    await AsterTaskExecutionService.SavePlanAsync(
+                    var musicSteps = AsterTaskExecutionService.ExtractPlanSteps(directResponse, taskAnalysis.ResolvedGoal);
+                    await AsterTaskExecutionService.SavePlanAsync(_database, musicTaskId, musicSteps);
+                    await AsterTaskDependencyStore.SaveDependenciesAsync(
                         _database, musicTaskId,
-                        AsterTaskExecutionService.ExtractPlanSteps(directResponse, taskAnalysis.ResolvedGoal));
+                        AsterTaskDependencyPlanner.ExtractDependencies(directResponse, musicSteps));
                     var musicActionStatus =
                         directResponse.StartsWith("Не удалось", StringComparison.OrdinalIgnoreCase) ||
                         directResponse.StartsWith("FL Studio вернула ошибку", StringComparison.OrdinalIgnoreCase)
@@ -608,9 +614,11 @@ public partial class ChatWindow : UserControl
 
             if (activeTaskId is long completedTaskId)
             {
-                await AsterTaskExecutionService.SavePlanAsync(
+                var plannedSteps = AsterTaskExecutionService.ExtractPlanSteps(answer, taskAnalysis.ResolvedGoal);
+                await AsterTaskExecutionService.SavePlanAsync(_database, completedTaskId, plannedSteps);
+                await AsterTaskDependencyStore.SaveDependenciesAsync(
                     _database, completedTaskId,
-                    AsterTaskExecutionService.ExtractPlanSteps(answer, taskAnalysis.ResolvedGoal));
+                    AsterTaskDependencyPlanner.ExtractDependencies(answer, plannedSteps));
                 await AsterTaskExecutionService.FinalizeResponseAsync(
                     _database, completedTaskId, taskAnalysis.RequiresVerification);
                 var snapshot = await AsterTaskExecutionService.GetLatestAsync(_database, _workspaceKey);
