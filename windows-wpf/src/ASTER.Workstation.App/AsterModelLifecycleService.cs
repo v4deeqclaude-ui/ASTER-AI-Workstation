@@ -45,41 +45,58 @@ public sealed class AsterModelLifecycleService
         CancellationToken cancellationToken = default)
     {
         var baseUri = NormalizeEndpoint(endpoint);
-        var installed = await GetInstalledNamesAsync(baseUri, cancellationToken);
         try
         {
-            var running = await GetRunningModelsAsync(baseUri, cancellationToken);
-            var states = installed
-                .Union(running.Keys, StringComparer.OrdinalIgnoreCase)
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .OrderBy(name => name, StringComparer.OrdinalIgnoreCase)
-                .Select(name =>
-                {
-                    var isInstalled = installed.Contains(name, StringComparer.OrdinalIgnoreCase);
-                    var loaded = running.TryGetValue(name, out var item);
-                    return new AsterOllamaModelState(
-                        name,
-                        isInstalled,
-                        loaded,
-                        item?.SizeBytes ?? 0,
-                        item?.ExpiresAt,
-                        !isInstalled ? "Загружена в память, но отсутствует в каталоге установленных моделей."
-                            : loaded ? "Установлена и загружена в память Ollama."
-                            : "Установлена, но сейчас не загружена в память.");
-                }).ToArray();
-            return new AsterOllamaModelSnapshot(true, true, states, null);
+            var installed = await GetInstalledNamesAsync(baseUri, cancellationToken);
+            try
+            {
+                var running = await GetRunningModelsAsync(baseUri, cancellationToken);
+                var states = installed
+                    .Union(running.Keys, StringComparer.OrdinalIgnoreCase)
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .OrderBy(name => name, StringComparer.OrdinalIgnoreCase)
+                    .Select(name =>
+                    {
+                        var isInstalled = installed.Contains(name, StringComparer.OrdinalIgnoreCase);
+                        var loaded = running.TryGetValue(name, out var item);
+                        return new AsterOllamaModelState(
+                            name,
+                            isInstalled,
+                            loaded,
+                            item?.SizeBytes ?? 0,
+                            item?.ExpiresAt,
+                            !isInstalled ? "Загружена в память, но отсутствует в каталоге установленных моделей."
+                                : loaded ? "Установлена и загружена в память Ollama."
+                                : "Установлена, но сейчас не загружена в память.");
+                    }).ToArray();
+                return new AsterOllamaModelSnapshot(true, true, states, null);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException or InvalidOperationException)
+            {
+                var states = installed
+                    .OrderBy(name => name, StringComparer.OrdinalIgnoreCase)
+                    .Select(name => new AsterOllamaModelState(
+                        name, true, null, 0, null,
+                        "Модель установлена; состояние загрузки неизвестно из-за ошибки /api/ps."))
+                    .ToArray();
+                return new AsterOllamaModelSnapshot(
+                    true, false, states,
+                    "Не удалось получить достоверный список загруженных моделей: " + ex.Message);
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException or InvalidOperationException)
         {
-            var states = installed
-                .OrderBy(name => name, StringComparer.OrdinalIgnoreCase)
-                .Select(name => new AsterOllamaModelState(
-                    name, true, null, 0, null,
-                    "Модель установлена; состояние загрузки неизвестно из-за ошибки /api/ps."))
-                .ToArray();
             return new AsterOllamaModelSnapshot(
-                true, false, states,
-                "Не удалось получить достоверный список загруженных моделей: " + ex.Message);
+                false, false, Array.Empty<AsterOllamaModelState>(),
+                "Не удалось получить каталог моделей Ollama: " + ex.Message);
         }
     }
 
