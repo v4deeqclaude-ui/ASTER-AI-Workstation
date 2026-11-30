@@ -52,6 +52,19 @@ public static class AsterTaskDependencyStore
             await delete.ExecuteNonQueryAsync(cancellationToken);
         }
 
+        await using (var markPlan = connection.CreateCommand())
+        {
+            markPlan.Transaction = transaction;
+            markPlan.CommandText = """
+                INSERT INTO AsterTaskDependencyPlans (TaskId, GraphVersion, UpdatedUtc)
+                VALUES ($taskId, 1, $now)
+                ON CONFLICT(TaskId) DO UPDATE SET GraphVersion = excluded.GraphVersion, UpdatedUtc = excluded.UpdatedUtc;
+                """;
+            markPlan.Parameters.AddWithValue("$taskId", taskId);
+            markPlan.Parameters.AddWithValue("$now", DateTime.UtcNow.ToString("O"));
+            await markPlan.ExecuteNonQueryAsync(cancellationToken);
+        }
+
         foreach (var edge in dependencies ?? Array.Empty<AsterTaskDependencyEdge>())
         {
             await using var insert = connection.CreateCommand();
@@ -94,6 +107,14 @@ public static class AsterTaskDependencyStore
             }
         }
 
+        var hasExplicitGraph = false;
+        await using (var readPlan = connection.CreateCommand())
+        {
+            readPlan.CommandText = "SELECT 1 FROM AsterTaskDependencyPlans WHERE TaskId = $taskId;";
+            readPlan.Parameters.AddWithValue("$taskId", taskId);
+            hasExplicitGraph = await readPlan.ExecuteScalarAsync(cancellationToken) is not null;
+        }
+
         var edges = new List<AsterTaskDependencyEdge>();
         await using (var readEdges = connection.CreateCommand())
         {
@@ -109,7 +130,23 @@ public static class AsterTaskDependencyStore
                 edges.Add(new AsterTaskDependencyEdge(reader.GetInt32(0), reader.GetInt32(1)));
         }
 
+        if (!hasExplicitGraph && positions.Count > 1)
+        {
+            for (var position = 2; position <= positions.Count; position++)
+                edges.Add(new AsterTaskDependencyEdge(position, position - 1));
+        }
+
         return AsterTaskDependencyPlanner.Evaluate(positions, edges, statuses);
+    }
+
+    public static async Task<bool> IsStepReadyAsync(
+        SqliteDatabase database,
+        long taskId,
+        int stepPosition,
+        CancellationToken cancellationToken = default)
+    {
+        var plan = await GetPlanAsync(database, taskId, cancellationToken);
+        return plan.IsValid && plan.ReadyPositions.Contains(stepPosition);
     }
 
     public static async Task<int?> GetNextReadyStepAsync(
@@ -119,9 +156,7 @@ public static class AsterTaskDependencyStore
     {
         var plan = await GetPlanAsync(database, taskId, cancellationToken);
         if (!plan.IsValid) return null;
-        return plan.ReadyPositions.FirstOrDefault() is var position && position > 0
-            ? position
-            : null;
+        return plan.ReadyPositions.Count > 0 ? plan.ReadyPositions[0] : null;
     }
 
     public static async Task<string> BuildContextAsync(
@@ -184,6 +219,12 @@ public static class AsterTaskDependencyStore
     {
         await using var command = connection.CreateCommand();
         command.CommandText = """
+            CREATE TABLE IF NOT EXISTS AsterTaskDependencyPlans (
+                TaskId INTEGER NOT NULL PRIMARY KEY,
+                GraphVersion INTEGER NOT NULL DEFAULT 1,
+                UpdatedUtc TEXT NOT NULL,
+                FOREIGN KEY (TaskId) REFERENCES AsterTaskRuns(Id) ON DELETE CASCADE
+            );
             CREATE TABLE IF NOT EXISTS AsterTaskStepDependencies (
                 TaskId INTEGER NOT NULL,
                 StepPosition INTEGER NOT NULL,
