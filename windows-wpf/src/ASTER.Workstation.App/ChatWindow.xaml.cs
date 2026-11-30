@@ -623,7 +623,8 @@ public partial class ChatWindow : UserControl
             {
                 answer = await SendWithOllamaRecoveryAsync(
                     settings.OllamaEndpoint, selectedModel, history, cancellationToken,
-                    inferenceDecision.Think, inferenceDecision.OutputTokenBudget);
+                    inferenceDecision.Think, inferenceDecision.OutputTokenBudget,
+                    settings.EnableAutomaticModelUnload);
                 providerDescription = $"Локальная Qwen · {selectedModel}";
             }
             WorkspaceActivityLog.Write("PERFORMANCE",
@@ -934,7 +935,8 @@ public partial class ChatWindow : UserControl
         IReadOnlyList<(string Role, string Content)> history,
         CancellationToken cancellationToken,
         bool? think = null,
-        int? outputTokenBudget = null)
+        int? outputTokenBudget = null,
+        bool allowAutomaticModelUnload = false)
     {
         var monitor = OllamaConnectionMonitor.Shared;
         monitor.UpdateConfiguration(endpoint, model);
@@ -959,7 +961,9 @@ public partial class ChatWindow : UserControl
         try
         {
             return await OllamaChatClient.SendAsync(
-                endpoint, model, history, cancellationToken, think, outputTokenBudget: outputTokenBudget);
+                endpoint, model, history, cancellationToken, think,
+                outputTokenBudget: outputTokenBudget,
+                allowAutomaticModelUnload: allowAutomaticModelUnload);
         }
         catch (InvalidOperationException ex) when (AsterAnswerCompletionGuard.IsRetryableEmptyResponse(ex))
         {
@@ -969,7 +973,8 @@ public partial class ChatWindow : UserControl
             var retryHistory = AsterAnswerCompletionGuard.BuildRetryHistory(history);
             var completedAnswer = await OllamaChatClient.SendAsync(
                 endpoint, model, retryHistory, cancellationToken,
-                think: false, outputTokenBudget: Math.Max(outputTokenBudget ?? 512, 768));
+                think: false, outputTokenBudget: Math.Max(outputTokenBudget ?? 512, 768),
+                allowAutomaticModelUnload: allowAutomaticModelUnload);
             if (string.IsNullOrWhiteSpace(completedAnswer))
                 throw new InvalidOperationException("Модель повторно не вернула итоговый ответ. Сообщение сохранено в истории; попробуй ещё раз.");
             return completedAnswer;
