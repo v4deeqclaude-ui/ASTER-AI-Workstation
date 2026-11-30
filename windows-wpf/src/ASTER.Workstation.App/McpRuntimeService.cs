@@ -26,7 +26,8 @@ internal static class McpRuntimeService
         IReadOnlyList<McpServerEntry> configuredServers,
         Func<string, string, Task<bool>> approveToolCall,
         CancellationToken cancellationToken = default,
-        Func<AsterTaskActionEvent, Task>? onActionEvent = null)
+        Func<AsterTaskActionEvent, Task>? onActionEvent = null,
+        bool? think = null)
     {
         await using var httpSessions = new McpHttpSessionPool();
         var servers = configuredServers.Where(x => x.Enabled).ToList();
@@ -76,8 +77,13 @@ internal static class McpRuntimeService
             {
                 ["model"] = model,
                 ["messages"] = messages.DeepClone(),
-                ["stream"] = false
+                ["stream"] = false,
+                ["keep_alive"] = "10m"
             };
+            if (model.Contains("qwen3", StringComparison.OrdinalIgnoreCase))
+                payload["think"] = think ?? false;
+            else if (think.HasValue)
+                payload["think"] = think.Value;
             if (toolDefinitions.Count > 0) payload["tools"] = toolDefinitions.DeepClone();
 
             JsonNode root;
