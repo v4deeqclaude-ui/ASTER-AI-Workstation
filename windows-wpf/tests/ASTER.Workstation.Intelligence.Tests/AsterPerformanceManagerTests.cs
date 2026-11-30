@@ -14,6 +14,8 @@ public sealed class AsterPerformanceManagerTests
         Assert.InRange(snapshot.AvailablePhysicalMemoryBytes, 0, snapshot.TotalPhysicalMemoryBytes);
         Assert.InRange(snapshot.MemoryLoadPercent, 0u, 100u);
         Assert.True(snapshot.OllamaWorkingSetBytes >= 0);
+        Assert.True(snapshot.OllamaPrivateMemoryBytes >= 0);
+        Assert.True(snapshot.OllamaRunnerProcessCount >= 0);
         Assert.True(snapshot.OllamaCpuTimeMilliseconds >= 0);
         Assert.True(snapshot.OllamaProcessCount >= 0);
         Assert.True(snapshot.ApplicationWorkingSetBytes > 0);
