@@ -1,0 +1,169 @@
+[CmdletBinding()]
+param(
+    [string]$Endpoint = "http://localhost:11434",
+    [string[]]$CandidateModels = @("qwen3:1.7b", "qwen3:4b", "qwen3:8b"),
+    [int]$ContextTokens = 4096,
+    [int]$MaxOutputTokens = 256,
+    [int]$TimeoutSeconds = 600
+)
+$ErrorActionPreference = "Stop"
+$Endpoint = $Endpoint.TrimEnd("/")
+
+function Invoke-OllamaApi {
+    param([Parameter(Mandatory = $true)][string]$Uri, [hashtable]$Body)
+    $json = $Body | ConvertTo-Json -Depth 20 -Compress
+    $bytes = [System.Text.Encoding]::UTF8.GetBytes($json)
+    Invoke-RestMethod -Uri $Uri -Method Post -ContentType "application/json; charset=utf-8" -Body $bytes -TimeoutSec $TimeoutSeconds
+}
+
+function Get-OllamaProcessSnapshot {
+    $processes = @(Get-Process -Name "ollama" -ErrorAction SilentlyContinue)
+    $workingSet = 0L
+    $cpuMilliseconds = 0.0
+    foreach ($process in $processes) {
+        $workingSet += [long]$process.WorkingSet64
+        $cpuMilliseconds += $process.TotalProcessorTime.TotalMilliseconds
+    }
+    $os = Get-CimInstance Win32_OperatingSystem
+    [pscustomobject]@{
+        OllamaProcessCount = $processes.Count
+        OllamaWorkingSetMB = [math]::Round($workingSet / 1MB, 1)
+        OllamaCpuMilliseconds = [math]::Round($cpuMilliseconds, 1)
+        AvailablePhysicalMemoryMB = [math]::Round(([double]$os.FreePhysicalMemory * 1KB) / 1MB, 1)
+    }
+}
+
+function Invoke-BenchmarkCase {
+    param([string]$Model, [string]$CaseName, [string]$Prompt, [bool]$Think, [int]$OutputLimit)
+    $before = Get-OllamaProcessSnapshot
+    $timer = [System.Diagnostics.Stopwatch]::StartNew()
+    $body = @{
+        model = $Model
+        messages = @(@{ role = "user"; content = $Prompt })
+        stream = $false
+        think = $Think
+        keep_alive = "10m"
+        options = @{ num_ctx = $ContextTokens; num_predict = $OutputLimit }
+    }
+    if ($Think) {
+        $body.options.temperature = 0.6
+        $body.options.top_p = 0.95
+        $body.options.top_k = 20
+    }
+    else {
+        $body.options.temperature = 0.7
+        $body.options.top_p = 0.8
+        $body.options.top_k = 20
+    }
+    $response = Invoke-OllamaApi -Uri "$Endpoint/api/chat" -Body $body
+    $timer.Stop()
+    $after = Get-OllamaProcessSnapshot
+    $evalCount = 0
+    $evalDuration = 0.0
+    $loadDuration = 0.0
+    $totalDuration = 0.0
+    if ($null -ne $response.eval_count) { $evalCount = [int]$response.eval_count }
+    if ($null -ne $response.eval_duration) { $evalDuration = [double]$response.eval_duration }
+    if ($null -ne $response.load_duration) { $loadDuration = [double]$response.load_duration }
+    if ($null -ne $response.total_duration) { $totalDuration = [double]$response.total_duration }
+    $tokensPerSecond = 0.0
+    if ($evalDuration -gt 0) { $tokensPerSecond = $evalCount / ($evalDuration / 1000000000.0) }
+    [pscustomobject]@{
+        Model = $Model
+        Test = $CaseName
+        Think = $Think
+        WallMilliseconds = [math]::Round($timer.Elapsed.TotalMilliseconds, 0)
+        OllamaTotalMilliseconds = [math]::Round($totalDuration / 1000000.0, 0)
+        ModelLoadMilliseconds = [math]::Round($loadDuration / 1000000.0, 0)
+        GeneratedTokens = $evalCount
+        TokensPerSecond = [math]::Round($tokensPerSecond, 2)
+        QueueAndOtherMilliseconds = [math]::Round([math]::Max(0, $timer.Elapsed.TotalMilliseconds - ($totalDuration / 1000000.0)), 0)
+        AvailableRamBeforeMB = $before.AvailablePhysicalMemoryMB
+        AvailableRamAfterMB = $after.AvailablePhysicalMemoryMB
+        OllamaRamBeforeMB = $before.OllamaWorkingSetMB
+        OllamaRamAfterMB = $after.OllamaWorkingSetMB
+        OllamaCpuMillisecondsDelta = [math]::Round(($after.OllamaCpuMilliseconds - $before.OllamaCpuMilliseconds), 0)
+        Answer = [string]$response.message.content
+        ThinkingReturnedSeparately = -not [string]::IsNullOrWhiteSpace([string]$response.message.thinking)
+    }
+}
+
+Write-Host "ASTER Ollama Benchmark — safe diagnostics (no model downloads or configuration changes)" -ForegroundColor Cyan
+Write-Host "Endpoint: $Endpoint"
+Write-Host "Context: $ContextTokens tokens; max output: $MaxOutputTokens tokens"
+try {
+    $version = Invoke-RestMethod -Uri "$Endpoint/api/version" -TimeoutSec 10
+    $tags = Invoke-RestMethod -Uri "$Endpoint/api/tags" -TimeoutSec 10
+}
+catch {
+    throw "Не удалось связаться с Ollama по адресу $Endpoint. Скрипт не будет запускать второй экземпляр и ничего не изменит. Подробности: $($_.Exception.Message)"
+}
+$installed = @($tags.models | ForEach-Object { [string]$_.name })
+$selected = @()
+foreach ($candidate in $CandidateModels) {
+    $match = $installed | Where-Object { $_ -eq $candidate -or $_.StartsWith("$candidate-", [System.StringComparison]::OrdinalIgnoreCase) } | Select-Object -First 1
+    if ($match) { $selected += $match }
+}
+if ($selected.Count -eq 0) {
+    Write-Host "Установленные модели:" -ForegroundColor Yellow
+    $installed | ForEach-Object { Write-Host " - $_" }
+    throw "Не найдены тестовые модели Qwen3. Ничего не скачивалось и не устанавливалось."
+}
+$osInfo = Get-CimInstance Win32_OperatingSystem
+$cpuInfo = Get-CimInstance Win32_Processor | Select-Object -First 1
+$environment = [pscustomobject]@{
+    Timestamp = (Get-Date).ToString("o")
+    ComputerName = $env:COMPUTERNAME
+    WindowsVersion = $osInfo.Caption
+    Processor = $cpuInfo.Name
+    VideoControllers = @((Get-CimInstance Win32_VideoController | ForEach-Object { $_.Name }))
+    OllamaVersion = [string]$version.version
+    Endpoint = $Endpoint
+    ContextTokens = $ContextTokens
+    InstalledModels = $installed
+    TestedModels = $selected
+}
+$cases = @(
+    @{ Name = "Quick-Cold"; Think = $false; Tokens = 64; Prompt = "Ответь строго одним словом: работает" },
+    @{ Name = "Quick-Warm"; Think = $false; Tokens = 64; Prompt = "Ответь строго одним словом: работает" },
+    @{ Name = "Reasoning"; Think = $true; Tokens = $MaxOutputTokens; Prompt = "Реши задачу и кратко объясни вывод: у Анны вдвое больше яблок, чем у Бориса. Вместе у них 18 яблок. Сколько у каждого?" },
+    @{ Name = "Coding"; Think = $true; Tokens = $MaxOutputTokens; Prompt = "Напиши короткий C# метод, который безопасно делит два числа и возвращает false при делении на ноль. Добавь один пример вызова." }
+)
+$results = [System.Collections.Generic.List[object]]::new()
+foreach ($model in $selected) {
+    Write-Host ""
+    Write-Host "Тестируется модель: $model" -ForegroundColor Cyan
+    $show = $null
+    try { $show = Invoke-OllamaApi -Uri "$Endpoint/api/show" -Body @{ model = $model } }
+    catch { Write-Warning "Не удалось получить метаданные модели $model через /api/show: $($_.Exception.Message)" }
+    $supportsThinking = $false
+    if ($null -ne $show -and $null -ne $show.thinking -and $null -ne $show.thinking.values) {
+        $supportsThinking = @($show.thinking.values) -contains $true
+    }
+    foreach ($case in $cases) {
+        $useThinking = [bool]$case.Think -and $supportsThinking
+        $label = $case.Name
+        if ($case.Think -and -not $supportsThinking) { $label += "-ThinkingUnsupported" }
+        Write-Host "  $label ..." -NoNewline
+        try {
+            $result = Invoke-BenchmarkCase -Model $model -CaseName $label -Prompt $case.Prompt -Think $useThinking -OutputLimit $case.Tokens
+            $results.Add($result)
+            Write-Host " $($result.WallMilliseconds) ms; $($result.TokensPerSecond) tok/s" -ForegroundColor Green
+        }
+        catch {
+            $results.Add([pscustomobject]@{ Model = $model; Test = $label; Think = $useThinking; Error = $_.Exception.Message })
+            Write-Host " ошибка" -ForegroundColor Red
+        }
+    }
+}
+$stamp = Get-Date -Format "yyyyMMdd-HHmmss"
+$desktop = [Environment]::GetFolderPath("Desktop")
+$jsonPath = Join-Path $desktop "ASTER-Ollama-Benchmark-$stamp.json"
+$csvPath = Join-Path $desktop "ASTER-Ollama-Benchmark-$stamp.csv"
+[pscustomobject]@{ Environment = $environment; Results = @($results) } | ConvertTo-Json -Depth 12 | Set-Content -Path $jsonPath -Encoding UTF8
+$results | Export-Csv -Path $csvPath -NoTypeInformation -Encoding UTF8
+Write-Host ""
+Write-Host "Готово. Отчёты сохранены:" -ForegroundColor Green
+Write-Host $jsonPath
+Write-Host $csvPath
+Write-Host "Скрипт не скачивал модели, не менял переменные Windows и не изменял настройки Ollama." -ForegroundColor Cyan
