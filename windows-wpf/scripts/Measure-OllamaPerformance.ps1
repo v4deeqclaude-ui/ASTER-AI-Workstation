@@ -173,7 +173,7 @@ foreach ($model in $selected) {
         try {
             $result = Invoke-BenchmarkCase -Model $model -CaseName $label -Prompt $case.Prompt -Messages $case.Messages -Think $useThinking -OutputLimit $case.Tokens
             $results.Add($result)
-            Write-Host (" " + $result.WallMilliseconds + " ms; " + $result.TokensPerSecond + " tokens/sec") -ForegroundColor Green
+            Write-Host $result.WallMilliseconds "ms;" $result.TokensPerSecond "tokens per second" -ForegroundColor Green
         }
         catch {
             $results.Add([pscustomobject]@{ Model = $model; Test = $label; Think = $useThinking; Error = $_.Exception.Message })
