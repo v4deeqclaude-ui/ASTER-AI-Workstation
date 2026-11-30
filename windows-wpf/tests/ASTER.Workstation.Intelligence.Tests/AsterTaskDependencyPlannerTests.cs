@@ -214,6 +214,63 @@ public sealed class AsterTaskDependencyPlannerTests
         }
     }
 
+    [Fact]
+    public async Task Store_LegacyPlanWithoutGraphUsesConservativeSequentialDependencies()
+    {
+        var databasePath = Path.Combine(Path.GetTempPath(), $"aster-dependencies-legacy-{Guid.NewGuid():N}.db");
+        try
+        {
+            var database = new SqliteDatabase(databasePath, pooling: false);
+            await database.InitializeAsync();
+            var taskId = await AsterTaskExecutionService.StartAsync(database, "CHAT", "Старая задача.");
+            await AsterTaskExecutionService.SavePlanAsync(
+                database, taskId, new[] { "Первый этап задачи", "Второй этап задачи" });
+
+            var plan = await AsterTaskDependencyStore.GetPlanAsync(database, taskId);
+
+            Assert.Equal(new[] { 1 }, plan.ReadyPositions);
+            Assert.Equal(new[] { 2 }, plan.BlockedPositions);
+        }
+        finally
+        {
+            DeleteDatabaseFiles(databasePath);
+        }
+    }
+
+    [Fact]
+    public async Task ExecutionLedger_RefusesPrematureCompletionAndVerification()
+    {
+        var databasePath = Path.Combine(Path.GetTempPath(), $"aster-dependencies-gate-{Guid.NewGuid():N}.db");
+        try
+        {
+            var database = new SqliteDatabase(databasePath, pooling: false);
+            await database.InitializeAsync();
+            var taskId = await AsterTaskExecutionService.StartAsync(database, "CHAT", "Проверь два этапа последовательно.");
+            await AsterTaskExecutionService.SavePlanAsync(
+                database, taskId, new[] { "Сначала проверить исходные данные", "Затем применить изменение" });
+            await AsterTaskDependencyStore.SaveDependenciesAsync(
+                database, taskId, new[] { new AsterTaskDependencyEdge(2, 1) });
+
+            await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                AsterTaskExecutionService.UpdateStepStatusAsync(database, taskId, 2, "Completed", "Попытка преждевременного завершения."));
+
+            await AsterTaskExecutionService.RecordActionAsync(
+                database, taskId,
+                new AsterTaskActionEvent("tool.write_change", "VERIFIED", "Инструмент сообщил об успехе.", StepPosition: 2));
+
+            var details = await AsterTaskExecutionService.GetLatestActiveDetailsAsync(database, "CHAT");
+            Assert.NotNull(details);
+            var action = Assert.Single(details!.Actions);
+            Assert.Equal("RESPONSE_RECEIVED", action.Status);
+            Assert.Equal("AwaitingVerification", details.Steps[1].Status);
+            Assert.False(await AsterTaskExecutionService.TryCompleteTaskAsync(database, taskId));
+        }
+        finally
+        {
+            DeleteDatabaseFiles(databasePath);
+        }
+    }
+
     private static void DeleteDatabaseFiles(string databasePath)
     {
         foreach (var suffix in new[] { "", "-wal", "-shm" })
