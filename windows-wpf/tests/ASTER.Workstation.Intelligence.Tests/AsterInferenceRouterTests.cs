@@ -70,4 +70,35 @@ public sealed class AsterInferenceRouterTests
 
         Assert.True(decision.Think);
     }
+
+    [Theory]
+    [InlineData("Объясни, почему первый запрос медленнее повторного.")]
+    [InlineData("Сравни два варианта архитектуры и объясни разницу.")]
+    public void Select_UsesBalancedModeForModerateAnalysis(string message)
+    {
+        var decision = AsterInferenceRouter.Select("qwen3:1.7b", message);
+
+        Assert.True(decision.Think);
+        Assert.Equal("Balanced", decision.Profile);
+        Assert.Equal(512, decision.OutputTokenBudget);
+    }
+
+    [Fact]
+    public void Select_UsesLargerOutputBudgetForDeepReasoning()
+    {
+        var decision = AsterInferenceRouter.Select(
+            "qwen3:1.7b", "Исправь ошибку в коде C# и добавь автоматические тесты.");
+
+        Assert.Equal("Deep", decision.Profile);
+        Assert.Equal(1024, decision.OutputTokenBudget);
+    }
+
+    [Fact]
+    public void Select_UsesSmallOutputBudgetForFastMode()
+    {
+        var decision = AsterInferenceRouter.Select("qwen3:1.7b", "Привет");
+
+        Assert.Equal("Fast", decision.Profile);
+        Assert.Equal(256, decision.OutputTokenBudget);
+    }
 }
