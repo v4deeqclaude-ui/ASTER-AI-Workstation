@@ -232,7 +232,7 @@ $fatalBenchmarkError = $null
 foreach ($model in $selected) {
     $loadedBeforeModel = @(Get-LoadedOllamaModels -ApiEndpoint $Endpoint)
     if ($loadedBeforeModel.Count -gt 0) {
-        $fatalBenchmarkError = "Unexpected Ollama model(s) are loaded before testing $model: $($loadedBeforeModel -join ', '). No additional model was started."
+        $fatalBenchmarkError = "Unexpected Ollama model(s) are loaded before testing ${model}: $($loadedBeforeModel -join ', '). No additional model was started."
         $results.Add([pscustomobject]@{ Model = $model; Test = "Aborted-ExternalModelLoaded"; Error = $fatalBenchmarkError })
         break
     }
@@ -295,7 +295,7 @@ foreach ($model in $selected) {
         }
     }
     catch {
-        $fatalBenchmarkError = "Could not verify safe unload for $model: $($_.Exception.Message)"
+        $fatalBenchmarkError = "Could not verify safe unload for ${model}: $($_.Exception.Message)"
         $results.Add([pscustomobject]@{ Model = $model; Test = "UnloadVerificationFailed"; Error = $fatalBenchmarkError })
     }
     if ($fatalBenchmarkError) { break }
