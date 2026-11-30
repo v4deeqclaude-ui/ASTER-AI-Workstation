@@ -108,6 +108,7 @@ public static class AsterResponseQualityGuard
              normalized.Contains("не удалось", StringComparison.Ordinal)))
             findings.Add("Заявление о проверенном успехе соседствует с сообщением об отсутствии подтверждения или ошибке.");
 
+        findings.AddRange(AsterLogicVerificationEngine.Analyze(answer));
         return findings;
     }
 
