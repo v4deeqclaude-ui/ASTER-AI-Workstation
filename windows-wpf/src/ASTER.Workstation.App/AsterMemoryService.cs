@@ -98,12 +98,12 @@ public static class AsterMemoryService
         return true;
     }
 
-    public static async Task CaptureFromUserMessageAsync(SqliteDatabase database, string workspace, string message, float[]? embedding = null, string? embeddingModel = null)
+    public static async Task CaptureFromUserMessageAsync(SqliteDatabase database, string workspace, string message, float[]? embedding = null, string? embeddingModel = null, CancellationToken cancellationToken = default)
     {
         if (!TryBuildMemoryCandidate(message, out var category, out var fact, out var confidence)) return;
 
         await using var connection = database.CreateConnection();
-        await connection.OpenAsync();
+        await connection.OpenAsync(cancellationToken);
         await using var command = connection.CreateCommand();
         command.CommandText = """
             INSERT INTO AsterMemories (Category, Fact, NormalizedFact, SourceWorkspace, Confidence, CreatedUtc, UpdatedUtc, EmbeddingJson, EmbeddingModel)
@@ -125,7 +125,7 @@ public static class AsterMemoryService
         command.Parameters.AddWithValue("$now", DateTime.UtcNow.ToString("O"));
         command.Parameters.AddWithValue("$embedding", embedding is { Length: > 0 } ? System.Text.Json.JsonSerializer.Serialize(embedding) : DBNull.Value);
         command.Parameters.AddWithValue("$embeddingModel", embedding is { Length: > 0 } ? (object)(embeddingModel ?? "") : DBNull.Value);
-        await command.ExecuteNonQueryAsync();
+        await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
     public static async Task UpsertCuratedAsync(
