@@ -227,11 +227,16 @@ public static class AsterReasoningService
     private static bool IsInformationalRequest(string goal)
     {
         var value = (goal ?? "").TrimStart();
-        var hasInformationalOpening = new[]
+        var informationalOpenings = new[]
         {
-            "как ", "почему ", "что такое ", "объясни ", "расскажи ",
-            "покажи как ", "можно ли ", "могу ли я "
-        }.Any(prefix => value.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
+            "как", "почему", "что такое", "объясни", "расскажи",
+            "покажи как", "можно ли", "могу ли я"
+        };
+        var hasInformationalOpening = informationalOpenings.Any(prefix =>
+            value.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) &&
+            (value.Length == prefix.Length ||
+             char.IsWhiteSpace(value[prefix.Length]) ||
+             ",:!?—-".Contains(value[prefix.Length])));
 
         if (!hasInformationalOpening)
             return false;
