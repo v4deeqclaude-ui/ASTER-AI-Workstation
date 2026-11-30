@@ -46,9 +46,36 @@ if ($LASTEXITCODE -ne 0) {
 }
 Write-Host "Ollama: $versionOutput"
 
+# Read-only resource snapshot. RAM is reported for later inference planning;
+# model downloads are gated by disk space, not by currently free RAM.
+$os = Get-CimInstance Win32_OperatingSystem
+$totalRamGB = [math]::Round(([double]$os.TotalVisibleMemorySize * 1KB / 1GB), 2)
+$freeRamGB = [math]::Round(([double]$os.FreePhysicalMemory * 1KB / 1GB), 2)
+Write-Host "ОЗУ всего: $totalRamGB GB"
+Write-Host "Свободно ОЗУ сейчас: $freeRamGB GB"
+if ($freeRamGB -lt 6.5) {
+    Write-Host "ПРЕДУПРЕЖДЕНИЕ: свободной RAM меньше 6.5 GB. Скачивание допустимо, но запуск/тест 4B-моделей пока не выполнять." -ForegroundColor Yellow
+}
+else {
+    Write-Host "Свободной RAM достаточно для перехода к отдельному контролируемому тесту 4B (после загрузки)." -ForegroundColor Green
+}
+
 try {
     $apiVersion = Invoke-RestMethod -Uri "$Endpoint/api/version" -TimeoutSec 10
     $installed = @(Get-InstalledModelNames -ApiEndpoint $Endpoint)
+    try {
+        $running = Invoke-RestMethod -Uri "$Endpoint/api/ps" -TimeoutSec 10
+        $runningNames = @($running.models | ForEach-Object { [string]$_.name })
+        if ($runningNames.Count -eq 0) {
+            Write-Host "Сейчас загруженных в RAM моделей Ollama нет."
+        }
+        else {
+            Write-Host "Сейчас активны модели Ollama: $($runningNames -join ', ')"
+        }
+    }
+    catch {
+        Write-Host "Не удалось получить список активных моделей /api/ps: $($_.Exception.Message)" -ForegroundColor Yellow
+    }
 }
 catch {
     throw "Ollama API недоступен по адресу $Endpoint. Скрипт не будет запускать Ollama автоматически и ничего не изменит. Подробности: $($_.Exception.Message)"
