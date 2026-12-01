@@ -5,8 +5,8 @@
 **Актуальная рабочая линия:** WPF / .NET 10 / C#  
 **Текущая ветка:** `feature/aster-evolution-8.0`  
 **Базовая точка Evolution 8.0:** `4050318365a5641fa7c3b2b13a586d6c65c6f6ce`  
-**Последний проверенный commit ветки:** `765864f3bcfd083bf19f7b6bbb1604a6733fe5d6`  
-**Последний известный документационный commit до текущего аудита:** `2b97c4e143cdb060e7bd389aa64d6a1d97ac063a`
+**Последний проверенный code commit:** `ef694bd41142f034ad4f23e10d31890ecd627cff`  
+**Последний документационный commit:** `4f9a230566f14c663a693ed6b944e9e605849d66`
 
 > Это состояние удалённого GitHub-репозитория. Локальная рабочая копия пользователя была удалена ранее; её новое расположение не подтверждено. Локальный git status, сборка на компьютере пользователя и установленное приложение не проверялись.
 
@@ -20,7 +20,7 @@
 - Создана новая изолированная ветка `feature/aster-evolution-7-baseline-1.0` от `f8985a626b8bcdd410dd742a9bca3d87fd2debcb`.
 - В ней создан документационный commit `292ca50a8fddeaa1fc1190cbd5b9fbd2bf9c5351`: root README теперь различает WPF-линейку и ранний Electron-прототип.
 - README-only commit не запускал WPF workflow, поскольку root README не входит в его path filters. Для последующих обновлений файлов в `docs/**` workflow должен запускаться.
-- Актуальное сравнение `feature/aster-evolution-7-baseline-1.0...feature/aster-evolution-8.0`: 22 commits ahead, 0 behind. В Evolution 8.0 уже присутствовали audit и отдельные model-routing изменения до текущей серии работ.
+- Актуальное сравнение `feature/aster-evolution-7-baseline-1.0...feature/aster-evolution-8.0`: 29 commits ahead, 0 behind. В Evolution 8.0 уже присутствовали audit и отдельные model-routing изменения до текущей серии работ.
 - В текущей сессии добавлены изменения в тесты, маршрутизацию вложенных исходников и безопасные настройки model unload; см. `DEVELOPMENT_LOG.md`.
 - Не выполнять merge в `main`; не считать локальную копию пользователя синхронизированной.
 
@@ -29,12 +29,12 @@
 | Область | Статус | Доказательство / ограничение |
 |---|---|---|
 | WPF приложение .NET 10 | IMPLEMENTED | Solution и App/Core/Data/Projects присутствуют |
-| Windows x64 build | VERIFIED | CI run `46624532261` для commit `765864f3` успешен |
-| Intelligence tests | VERIFIED | CI run `46624532261` завершил ASTER intelligence tests успешно |
-| ASTER Connect security tests | VERIFIED | CI run `46624532261` завершил security tests успешно |
-| Ollama chat | IMPLEMENTED | Код присутствует; локальное соединение сейчас не проверено |
-| Model selection / inference routing | TESTING | Есть Fast/Deep/Coding и RAM guardrails; расширено покрытие Coding и учёт содержимого вложений; provider-neutral Model Hub ещё не реализован |
-| Serial local model resource slot | IMPLEMENTED | Общая последовательная очередь присутствует |
+| Windows x64 build | VERIFIED | CI run `46631941936` для commit `ef694bd4` успешен |
+| Intelligence tests | VERIFIED | CI run `46631941936` завершил ASTER intelligence tests успешно |
+| ASTER Connect security tests | VERIFIED | CI run `46631941936` завершил security tests успешно |
+| Ollama chat | IMPLEMENTED | Основной чат использует `IAiModelProvider` через `OllamaModelProvider`; локальное соединение ещё не проверено |
+| Model selection / inference routing | TESTING | Есть Fast/Deep/Coding, provider-neutral capability router и RAM guardrails; универсальный selector ещё требует интеграции во все task roles |
+| Provider-neutral Model Hub contracts | IMPLEMENTED | `IAiModelProvider`, model descriptors/capabilities, chat contracts и capability router добавлены; CI tests passed |\n| Ollama provider adapter | IMPLEMENTED | Discovery, health, chat и loaded-state mapping; подключён к основному чату |\n| Serial local model resource slot | IMPLEMENTED | Общая последовательная очередь присутствует |
 | Task planner / execution ledger | IMPLEMENTED | Сервисы и SQLite-состояния присутствуют |
 | MCP runtime | IMPLEMENTED | Код присутствует; подключение пользовательских MCP-серверов не подтверждено |
 | Unity / Blender workspaces | IMPLEMENTED | Контекстные сервисы присутствуют; реальные редакторы отдельно не проверены |
@@ -70,7 +70,7 @@
 4. Автоматическая выгрузка моделей выключена по умолчанию. Режим остаётся opt-in: Ollama не предоставляет надёжный cross-client lease, поэтому ASTER не может гарантировать, что другая программа не использует ранее загруженную модель.
 5. Добавлены тесты default settings для model routing/unload.
 6. Изменения находятся в коммитах `4056935beeb3330c4490219590bb813849b7c429`, `fd5e28d81acf5750468d5479491dcc5c85a65632`, `4a741cd1278b987017f7ce3e1ed594dc68b66c29`, `f68b79994c673379b36528ee85a43dc60d17aa6c`, `53e701afa5c4abb9489e271c4307e983fffada6c` и `5b4e1550c7d2179276a778a78ab53c0b147fac13`.
-7. CI run `46624532261` для актуального commit `765864f3bcfd083bf19f7b6bbb1604a6733fe5d6` завершился SUCCESS; сборка Windows x64, ASTER intelligence tests и ASTER Connect security tests прошли.
+7. CI run `46631941936` для commit `ef694bd41142f034ad4f23e10d31890ecd627cff` завершился SUCCESS; security tests, intelligence tests, Windows x64 publish, bundling и upload artifacts прошли.
 8. Локальный runtime-тест ASTER/Ollama на компьютере пользователя остаётся отдельным обязательным gate.
 
 ## Аппаратная база — историческая
@@ -96,11 +96,11 @@
 
 ## Следующий конкретный шаг
 
-1. CI для commit `765864f3bcfd083bf19f7b6bbb1604a6733fe5d6` подтверждён: run `46624532261`, SUCCESS.
-2. Следующий кодовый блок — provider-neutral Model Hub contracts: общий каталог возможностей и контракт провайдера без дублирования Ollama-клиента.
-3. До локальной runtime-валидации восстановить копию ветки в отдельной новой папке, не затрагивая пользовательские каталоги.
+1. CI для commit `ef694bd41142f034ad4f23e10d31890ecd627cff` подтверждён: run `46631941936`, SUCCESS.
+2. Ввести provider registry и связать capability router с существующими task roles без удаления legacy Fast/Deep/Coding fallback.
+3. Восстановить копию ветки в отдельной новой папке, не затрагивая пользовательские каталоги.
 4. На компьютере пользователя выполнить read-only проверку Git/SDK/Ollama и `ollama ps`, затем ограниченный ASTER/Ollama runtime-тест. Не выгружать модели, запущенные вне ASTER.
-5. После этого повторно сверить Model Hub lifecycle и маршрутизацию.
+5. После runtime-проверки повторно сверить Model Hub lifecycle и безопасность переключения.
 
 ## Статусы разработки
 
@@ -129,3 +129,15 @@ The first full intelligence test run identified a source-code marker gap (Englis
 ### UI validation correction
 
 A CI compile error identified that the Coding model field was nested inside the automatic-unload CheckBox. The XAML has been corrected; do not mark the settings UI complete until CI passes.
+
+
+## Provider-neutral Model Hub — реализация первого среза
+
+- Добавлены Core-контракты `IAiModelProvider`, `AiModelDescriptor`, `AiModelCapability`, `AiModelChatRequest/Response` и health state.
+- Добавлен `OllamaModelProvider`: read-only health/discovery, mapping installed/loaded models, capability metadata и chat execution через существующий `OllamaChatClient`.
+- Основной чат ASTER переведён на `IAiModelProvider`; recovery и ограниченные retry также используют тот же adapter.
+- `OllamaChatClient` получил injection `HttpClient` и lifecycle service для тестируемого адаптера; default HttpClient переиспользуется.
+- Добавлен `AiModelCapabilityRouter`: фильтрация по capabilities, installed state, предпочтениям provider/model и безопасный low-memory режим (только модель с подтверждённым `IsLoaded == true`).
+- Добавлены тесты provider health/discovery/chat и capability routing. CI run `46631941936` для commit `ef694bd4` завершился SUCCESS: 5 ASTER Connect security tests и весь ASTER intelligence test suite прошли; Windows x64 publish, bundling и artifact upload прошли.
+- Ограничение: capability router пока не заменил полностью существующую Qwen-oriented Fast/Deep/Coding policy. Provider registry и modality-specific execution contracts ещё впереди.
+- Локальный Ollama runtime на компьютере пользователя не проверен. Model Hub остаётся TESTING, а не VERIFIED.
