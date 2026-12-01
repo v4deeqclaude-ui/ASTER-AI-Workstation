@@ -118,3 +118,16 @@
 
 - The CI run for the conservative model-unload setting caught a malformed XAML CheckBox closure around the new Coding model field. The field had been inserted as a child of the CheckBox.
 - Closed the CheckBox as a self-closing control so the Coding model label and TextBox are sibling controls in the Ollama settings StackPanel. The latest CI run must verify the corrected XAML and all tests.
+
+
+## 2026-12-01 — повторный аудит Model Hub и подтверждение CI Evolution 8.0
+
+- Подтверждена вершина `feature/aster-evolution-8.0`: `765864f3bcfd083bf19f7b6bbb1604a6733fe5d6` (`fix(settings): correct coding model XAML layout`).
+- Сравнение с `feature/aster-evolution-7-baseline-1.0`: 22 commits ahead, 0 behind. `main` не изменялся.
+- CI run `46624532261` для актуального commit завершился SUCCESS: PowerShell validation, .NET restore, ASTER Connect security tests, ASTER intelligence tests, Windows x64 publish и загрузка артефактов завершились успешно.
+- Повторно изучены `AsterModelSelectionService`, `AsterInferenceRouter`, `AsterModelLifecycleService`, `OllamaChatClient`, `OllamaConnectionMonitor`, `AsterResourceIntelligenceService` и связанные тесты.
+- Подтверждены существующие возможности: discovery через `/api/tags`, snapshot installed/loaded через `/api/ps`, последовательная очередь model requests, Fast/Deep/Coding routing и консервативный opt-in unload.
+- Найден архитектурный предел текущего Model Hub: выбор модели остаётся Qwen-centric; общего provider-neutral контракта, универсального capability catalog и независимых provider adapters пока нет.
+- Safety decision: `EnableAutomaticModelUnload` остаётся `false` по умолчанию. Ollama не предоставляет достоверного cross-client lease, поэтому ASTER не может безопасно предположить, что модель, ранее использованная ASTER, больше не нужна другому приложению.
+- Локальная рабочая копия и локальный Ollama runtime не проверялись; CI не заменяет проверку на Windows-компьютере пользователя.
+- Следующий шаг: ввести минимальные provider-neutral Model Hub contracts в Core и подключить их к существующему Ollama пути без параллельного дублирования клиента.
