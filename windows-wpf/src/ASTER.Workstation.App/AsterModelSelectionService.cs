@@ -1,3 +1,6 @@
+using ASTER.Workstation.Core.Models;
+using ASTER.Workstation.Core.Services;
+
 namespace ASTER.Workstation.App;
 
 public sealed record AsterModelSelectionDecision(
@@ -93,14 +96,26 @@ public static class AsterModelSelectionService
             .Select(model => model.Trim())
             .ToArray();
 
-        if (requiresCoding &&
-            IsInstalled(installed, codingModel) &&
-            availableMemoryBytes >= FastModelMinimumAvailableMemoryBytes)
+        if (requiresCoding)
         {
-            return new AsterModelSelectionDecision(
-                codingModel!.Trim(),
-                "Coding",
-                "Для задачи с кодом выбрана установленная специализированная модель; запас RAM достаточен по консервативному порогу 6.5 ГиБ.");
+            var capabilityCatalog = installed
+                .Select(OllamaModelProvider.DescribeModel)
+                .ToArray();
+            var codingDecision = AiModelCapabilityRouter.Select(
+                capabilityCatalog,
+                AiModelCapability.CodeGeneration,
+                availableMemoryBytes,
+                FastModelMinimumAvailableMemoryBytes,
+                preferredProviderId: "ollama",
+                preferredModelId: codingModel);
+
+            if (codingDecision is not null)
+            {
+                return new AsterModelSelectionDecision(
+                    codingDecision.Model.ModelId,
+                    "Coding",
+                    codingDecision.Reason);
+            }
         }
 
         if (!configured.StartsWith("qwen", StringComparison.OrdinalIgnoreCase))
