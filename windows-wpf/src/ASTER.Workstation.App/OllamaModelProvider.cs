@@ -84,14 +84,11 @@ public sealed class OllamaModelProvider : IAiModelProvider
 
         return snapshot.Models
             .Where(model => model.IsInstalled)
-            .Select(model => new AiModelDescriptor(
-                ProviderId,
+            .Select(model => DescribeModel(
                 model.Name,
-                model.Name,
-                GetCapabilities(model.Name),
-                IsInstalled: true,
-                IsLoaded: snapshot.RunningStateKnown ? model.IsLoaded : null,
-                LoadedMemoryBytes: snapshot.RunningStateKnown && model.IsLoaded == true
+                isInstalled: true,
+                isLoaded: snapshot.RunningStateKnown ? model.IsLoaded : null,
+                loadedMemoryBytes: snapshot.RunningStateKnown && model.IsLoaded == true
                     ? model.LoadedSizeBytes
                     : null))
             .OrderBy(model => model.ModelId, StringComparer.OrdinalIgnoreCase)
@@ -139,6 +136,25 @@ public sealed class OllamaModelProvider : IAiModelProvider
             "assistant" => "assistant",
             _ => "user"
         };
+
+    public static AiModelDescriptor DescribeModel(
+        string modelName,
+        bool isInstalled = true,
+        bool? isLoaded = null,
+        long? loadedMemoryBytes = null)
+    {
+        if (string.IsNullOrWhiteSpace(modelName))
+            throw new ArgumentException("Не указано имя модели.", nameof(modelName));
+
+        return new AiModelDescriptor(
+            "ollama",
+            modelName.Trim(),
+            modelName.Trim(),
+            GetCapabilities(modelName),
+            isInstalled,
+            isLoaded,
+            loadedMemoryBytes);
+    }
 
     private static AiModelCapability GetCapabilities(string modelName)
     {
