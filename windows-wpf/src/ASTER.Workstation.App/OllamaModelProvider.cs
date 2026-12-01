@@ -11,6 +11,7 @@ namespace ASTER.Workstation.App;
 /// </summary>
 public sealed class OllamaModelProvider : IAiModelProvider
 {
+    private static readonly HttpClient SharedHttp = new() { Timeout = TimeSpan.FromMinutes(5) };
     private readonly string _endpoint;
     private readonly HttpClient _http;
     private readonly AsterModelLifecycleService _lifecycle;
@@ -30,7 +31,7 @@ public sealed class OllamaModelProvider : IAiModelProvider
             throw new ArgumentException("Неверный адрес Ollama.", nameof(endpoint));
 
         _endpoint = uri.AbsoluteUri.TrimEnd('/');
-        _http = httpClient ?? new HttpClient { Timeout = TimeSpan.FromMinutes(5) };
+        _http = httpClient ?? SharedHttp;
         _lifecycle = lifecycleService ?? AsterModelLifecycleService.Shared;
         _allowAutomaticUnload = allowAutomaticUnload;
     }
