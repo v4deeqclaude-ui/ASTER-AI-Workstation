@@ -99,7 +99,7 @@ public static class AsterModelSelectionService
         if (requiresCoding)
         {
             var capabilityCatalog = installed
-                .Select(OllamaModelProvider.DescribeModel)
+                .Select(name => OllamaModelProvider.DescribeModel(name))
                 .ToArray();
             var codingDecision = AiModelCapabilityRouter.Select(
                 capabilityCatalog,
