@@ -113,6 +113,51 @@ public sealed class AsterModelSelectionServiceTests
     }
 
     [Fact]
+    public void Select_UsesInstalledCodingModelWhenCodingTaskAndMemoryAreAvailable()
+    {
+        var decision = AsterModelSelectionService.Select(
+            "qwen3:1.7b", "qwen3.5:4b", "qwen3.5:9b",
+            requiresDeepReasoning: true,
+            new[] { "qwen3:1.7b", "qwen3.5:4b", "qwen2.5-coder:3b" },
+            8 * GiB,
+            requiresCoding: true,
+            codingModel: "qwen2.5-coder:3b");
+
+        Assert.Equal("qwen2.5-coder:3b", decision.Model);
+        Assert.Equal("Coding", decision.Profile);
+    }
+
+    [Fact]
+    public void Select_FallsBackToFastModelWhenCodingModelIsNotInstalled()
+    {
+        var decision = AsterModelSelectionService.Select(
+            "qwen3:1.7b", "qwen3.5:4b", "qwen3.5:9b",
+            requiresDeepReasoning: true,
+            new[] { "qwen3:1.7b", "qwen3.5:4b" },
+            8 * GiB,
+            requiresCoding: true,
+            codingModel: "qwen2.5-coder:3b");
+
+        Assert.Equal("qwen3.5:4b", decision.Model);
+        Assert.Equal("Fast", decision.Profile);
+    }
+
+    [Fact]
+    public void Select_DoesNotChooseCodingModelWhenMemoryIsBelowSafetyThreshold()
+    {
+        var decision = AsterModelSelectionService.Select(
+            "qwen3:1.7b", "qwen3.5:4b", "qwen3.5:9b",
+            requiresDeepReasoning: false,
+            new[] { "qwen3:1.7b", "qwen2.5-coder:3b" },
+            5 * GiB,
+            requiresCoding: true,
+            codingModel: "qwen2.5-coder:3b");
+
+        Assert.Equal("qwen3:1.7b", decision.Model);
+        Assert.Equal("ConfiguredFallback", decision.Profile);
+    }
+
+    [Fact]
     public void Select_RejectsMissingConfiguredFallback()
     {
         Assert.Throws<ArgumentException>(() => AsterModelSelectionService.Select(
