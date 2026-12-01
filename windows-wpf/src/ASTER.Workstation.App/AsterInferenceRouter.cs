@@ -28,6 +28,16 @@ public static class AsterInferenceRouter
         "c#", "powershell", "sql", "exception", "stack trace", "api"
     };
 
+    public static bool IsCodingTask(string? message, string? priorUserMessage = null)
+    {
+        var current = (message ?? "").Trim();
+        var effectiveText = !string.IsNullOrWhiteSpace(priorUserMessage)
+            ? priorUserMessage + "\n" + current
+            : current;
+        var normalized = effectiveText.ToLowerInvariant();
+        return CodeMarkers.Any(marker => normalized.Contains(marker, StringComparison.Ordinal));
+    }
+
     public static AsterInferenceDecision Select(
         string? model,
         string? message,
