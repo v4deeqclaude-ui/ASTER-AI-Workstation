@@ -29,7 +29,7 @@
 | Область | Статус | Доказательство / ограничение |
 |---|---|---|
 | WPF приложение .NET 10 | IMPLEMENTED | Solution и App/Core/Data/Projects присутствуют |
-| Windows x64 build | VERIFIED | CI run `46633026149` для commit `d02d0949` успешно прошёл тесты и публикацию Windows x64; финальная загрузка отдельного Connect artifact ещё завершается |
+| Windows x64 build | VERIFIED | CI run `46633026149` для commit `d02d0949` завершился SUCCESS: все тесты, Windows x64 publish, bundling и оба artifact uploads прошли |
 | Intelligence tests | VERIFIED | CI run `46633026149` завершил ASTER intelligence tests успешно |
 | ASTER Connect security tests | VERIFIED | CI run `46633026149` завершил security tests успешно |
 | Ollama chat | IMPLEMENTED | Основной чат использует `IAiModelProvider` через `OllamaModelProvider`; локальное соединение ещё не проверено |
@@ -72,7 +72,7 @@
 4. Автоматическая выгрузка моделей выключена по умолчанию. Режим остаётся opt-in: Ollama не предоставляет надёжный cross-client lease, поэтому ASTER не может гарантировать, что другая программа не использует ранее загруженную модель.
 5. Добавлены тесты default settings для model routing/unload.
 6. Изменения находятся в коммитах `4056935beeb3330c4490219590bb813849b7c429`, `fd5e28d81acf5750468d5479491dcc5c85a65632`, `4a741cd1278b987017f7ce3e1ed594dc68b66c29`, `f68b79994c673379b36528ee85a43dc60d17aa6c`, `53e701afa5c4abb9489e271c4307e983fffada6c` и `5b4e1550c7d2179276a778a78ab53c0b147fac13`.
-7. CI run `46633026149` для commit `d02d0949a346b461f45c9d750ad0be36caea8a48`: security tests, intelligence tests, Windows x64 publish и bundling завершились успешно; последняя загрузка artifact ещё проверяется.
+7. CI run `46633026149` для commit `d02d0949a346b461f45c9d750ad0be36caea8a48` завершился SUCCESS: security tests, intelligence tests, Windows x64 publish, bundling и оба artifact uploads прошли.
 8. Локальный runtime-тест ASTER/Ollama на компьютере пользователя остаётся отдельным обязательным gate.
 
 ## Аппаратная база — историческая
@@ -98,7 +98,7 @@
 
 ## Следующий конкретный шаг
 
-1. CI для commit `d02d0949a346b461f45c9d750ad0be36caea8a48` — run `46633026149`; все тесты и publish steps завершились успешно, ожидается финальный статус artifact upload.
+1. CI для commit `d02d0949a346b461f45c9d750ad0be36caea8a48` — run `46633026149`, SUCCESS; тесты, сборка, bundling и artifact uploads подтверждены.
 2. Завершить проверку CI последнего commit и устранить возможные регрессии.
 3. Восстановить копию ветки в отдельной новой папке, не затрагивая пользовательские каталоги.
 4. На компьютере пользователя выполнить read-only проверку Git/SDK/Ollama и `ollama ps`, затем ограниченный ASTER/Ollama runtime-тест. Не выгружать модели, запущенные вне ASTER.
@@ -155,3 +155,12 @@ A CI compile error identified that the Coding model field was nested inside the 
 - Возможности Ollama моделей пока определяются по известным идентификаторам моделей (например, `coder`, `gemma3`, `qwen3`, `phi4`); это начальные metadata hints, не benchmark proof.
 - CI run `46633026149` для `d02d0949` подтвердил ASTER Connect security tests, ASTER intelligence tests, self-contained Connect publish, Windows x64 app publish и bundling. На момент снимка финальная загрузка standalone Connect artifact ещё выполнялась.
 - Локальный runtime-тест Ollama на ноутбуке пользователя не выполнен. P0 остаётся TESTING.
+
+
+### Последний подтверждённый CI
+
+- Workflow run: `46633026149` — SUCCESS.
+- Commit: `d02d0949a346b461f45c9d750ad0be36caea8a48`.
+- Подтверждены: 5 ASTER Connect security tests, ASTER intelligence test suite, self-contained ASTER Connect publish, Windows x64 app publish, bundling и оба artifact uploads.
+- Windows artifact: `15481050919`, SHA256 `14271e2ac4f439d32716ca091b806e7b8d767e57a649354e344de8f37b838c72`.
+- ASTER Connect artifact: `15480641295`, SHA256 `8f3fe88b3c817a66916d3564261a3615959cd80f42f12a6a73f8a39e13774fd4`.
