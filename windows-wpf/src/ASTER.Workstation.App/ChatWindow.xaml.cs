@@ -982,7 +982,8 @@ public partial class ChatWindow : UserControl
                 "ANSWER_COMPLETION",
                 "Модель не вернула пользовательский текст. Выполняется одна ограниченная повторная попытка без внутреннего режима рассуждения.");
             var retryHistory = AsterAnswerCompletionGuard.BuildRetryHistory(history);
-            var retryResponse = await provider.SendChatAsync(
+            var retryResponse = await modelHub.SendChatAsync(
+                "ollama",
                 new AiModelChatRequest(
                     model,
                     retryHistory.Select(item => new AiModelChatMessage(item.Role, item.Content)).ToArray(),
@@ -1008,7 +1009,8 @@ public partial class ChatWindow : UserControl
             if (!monitor.Current.IsReady)
                 throw new InvalidOperationException("Соединение с Ollama не восстановлено. Сообщение сохранено в истории; попробуй отправить его ещё раз.");
             StatusText.Text = "Соединение восстановлено. Повторяем запрос один раз…";
-            var retryResponse = await provider.SendChatAsync(
+            var retryResponse = await modelHub.SendChatAsync(
+                "ollama",
                 new AiModelChatRequest(
                     model,
                     history.Select(item => new AiModelChatMessage(item.Role, item.Content)).ToArray(),
