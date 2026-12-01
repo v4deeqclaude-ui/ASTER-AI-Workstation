@@ -37,7 +37,7 @@
                 <CheckBox x:Name="AutomaticModelUnloadCheckBox"
                           Content="Автоматически выгружать предыдущую модель ASTER при переключении"
                           IsChecked="False" Margin="0,4,0,4" Foreground="{StaticResource TextBrush}"
-                          ToolTip="По умолчанию выключено. Включай только если ASTER — единственный клиент этой Ollama: API не показывает, использует ли другую модель стороннее приложение прямо сейчас.">
+                          ToolTip="По умолчанию выключено. Включай только если ASTER — единственный клиент этой Ollama: API не показывает, использует ли другую модель стороннее приложение прямо сейчас."/>
                 <TextBlock Text="МОДЕЛЬ ДЛЯ ПРОГРАММИРОВАНИЯ" FontSize="9" Foreground="{StaticResource AccentBrush}"
                            FontWeight="SemiBold" Margin="0,8,0,0"/>
                 <TextBox x:Name="OllamaCodingModelBox" Text="qwen2.5-coder:3b" Height="32" Padding="8" Margin="0,4,0,8"

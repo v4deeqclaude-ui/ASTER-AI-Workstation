@@ -112,3 +112,9 @@
 - CI executed the new intelligence suite and exposed one failing assertion: `IsCodingTask_DetectsSourceCodeIncludedInAttachmentContext` did not recognize a C# declaration because the marker list covered Russian `класс` but not the English C# keyword `class`.
 - Expanded code markers to recognize common source constructs (class/namespace/using/public/private/void/return/async/await/def/import). This is a targeted fix to the failing test; final validation remains pending.
 - The automatic model-unload default was restored to opt-in in commit `edfa8d00452fc04485a272b4090898ba6f28f195` because Ollama does not provide a reliable cross-client active-use lease.
+
+
+## 2026-12-01 — CI feedback: XAML settings control
+
+- The CI run for the conservative model-unload setting caught a malformed XAML CheckBox closure around the new Coding model field. The field had been inserted as a child of the CheckBox.
+- Closed the CheckBox as a self-closing control so the Coding model label and TextBox are sibling controls in the Ollama settings StackPanel. The latest CI run must verify the corrected XAML and all tests.

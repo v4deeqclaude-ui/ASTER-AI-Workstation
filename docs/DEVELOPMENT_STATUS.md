@@ -115,3 +115,8 @@ Automatic model unloading remains **opt-in**. ASTER's in-process model history c
 ### CI feedback — coding detector
 
 The first full intelligence test run identified a source-code marker gap (English C# `class` declaration). The marker set has been expanded; the next CI run must confirm the fix. Do not mark the coding route VERIFIED until the updated suite passes.
+
+
+### UI validation correction
+
+A CI compile error identified that the Coding model field was nested inside the automatic-unload CheckBox. The XAML has been corrected; do not mark the settings UI complete until CI passes.
