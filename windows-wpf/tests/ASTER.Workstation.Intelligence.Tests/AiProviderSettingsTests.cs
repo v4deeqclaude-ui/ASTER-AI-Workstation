@@ -6,11 +6,11 @@ namespace ASTER.Workstation.Intelligence.Tests;
 public sealed class AiProviderSettingsTests
 {
     [Fact]
-    public void NewSettings_EnableAutomaticModelUnloadForSafeModelSwitching()
+    public void NewSettings_KeepAutomaticModelUnloadDisabledUntilExternalUsageCanBeDetected()
     {
         var settings = new AiProviderSettings();
 
-        Assert.True(settings.EnableAutomaticModelUnload);
+        Assert.False(settings.EnableAutomaticModelUnload);
     }
 
     [Fact]

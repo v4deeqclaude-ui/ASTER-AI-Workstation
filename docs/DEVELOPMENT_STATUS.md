@@ -105,3 +105,8 @@
 - `DEFERRED`
 
 `COMPLETED` присваивать этапу только после необходимых проверок, обновления документации и отдельного commit.
+
+
+### Safety gate correction — model unload
+
+Automatic model unloading remains **opt-in**. ASTER's in-process model history cannot prove that a different application is not using a model. Do not enable it by default until cross-client usage can be detected or coordinated. Existing user preferences are preserved.

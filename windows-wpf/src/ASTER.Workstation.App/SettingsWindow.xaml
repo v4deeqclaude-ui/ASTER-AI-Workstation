@@ -36,8 +36,8 @@
                           ToolTip="ASTER переключается только на уже установленные модели и только при достаточном запасе оперативной памяти."/>
                 <CheckBox x:Name="AutomaticModelUnloadCheckBox"
                           Content="Автоматически выгружать предыдущую модель ASTER при переключении"
-                          IsChecked="True" Margin="0,4,0,4" Foreground="{StaticResource TextBrush}"
-                          ToolTip="Включено по умолчанию для новых настроек. ASTER выгружает только предыдущую модель, которую сам успешно использовал; модели, загруженные другими приложениями, не затрагиваются. Отключи, если хочешь держать модель в памяти для быстрого повторного ответа."/>
+                          IsChecked="False" Margin="0,4,0,4" Foreground="{StaticResource TextBrush}"
+                          ToolTip="По умолчанию выключено. Включай только если ASTER — единственный клиент этой Ollama: API не показывает, использует ли другую модель стороннее приложение прямо сейчас.">
                 <TextBlock Text="МОДЕЛЬ ДЛЯ ПРОГРАММИРОВАНИЯ" FontSize="9" Foreground="{StaticResource AccentBrush}"
                            FontWeight="SemiBold" Margin="0,8,0,0"/>
                 <TextBox x:Name="OllamaCodingModelBox" Text="qwen2.5-coder:3b" Height="32" Padding="8" Margin="0,4,0,8"

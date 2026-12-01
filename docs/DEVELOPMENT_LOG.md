@@ -96,3 +96,12 @@
 - Документация статуса обновлена в commit `00cdb090edee01d8696277b802c1ee2eb09a61ea`.
 - CI для текущего набора изменений пока не подтверждён доступным API статусов; тесты не объявляются пройденными.
 - Сохранённое локально значение `EnableAutomaticModelUnload=false` останется выключенным после обновления. Это намеренно: ASTER не переписывает пользовательские настройки молча. Пользователь сможет включить режим в настройках ASTER.
+
+
+## 2026-12-01 — Safety review: automatic model unload remains opt-in
+
+- Re-reviewed the proposed default-on unload behavior against the actual Ollama lifecycle contract.
+- Ollama does not expose whether another application has started using a model after ASTER originally loaded it. Tracking that ASTER first used a model is not sufficient proof that unloading it later cannot interrupt another client.
+- Reverted the default for new settings to `EnableAutomaticModelUnload = false` and restored the unchecked UI state with an explicit warning. Users may still opt in manually.
+- Updated the settings test to assert the conservative default. This preserves existing user settings and does not send any unload request to Ollama.
+- This is a safety correction, not a removal of model lifecycle support. A future default-on design requires a cross-client lease/ownership protocol or another reliable usage guard.
