@@ -941,7 +941,10 @@ public partial class ChatWindow : UserControl
         bool allowAutomaticModelUnload = false)
     {
         var monitor = OllamaConnectionMonitor.Shared;
-        var provider = new OllamaModelProvider(endpoint, allowAutomaticUnload: allowAutomaticModelUnload);
+        var modelHub = new AiModelHub(new[]
+        {
+            new OllamaModelProvider(endpoint, allowAutomaticUnload: allowAutomaticModelUnload)
+        });
         monitor.UpdateConfiguration(endpoint, model);
 
         for (var attempt = 1; attempt <= 3; attempt++)
@@ -963,7 +966,8 @@ public partial class ChatWindow : UserControl
 
         try
         {
-            var response = await provider.SendChatAsync(
+            var response = await modelHub.SendChatAsync(
+                "ollama",
                 new AiModelChatRequest(
                     model,
                     history.Select(item => new AiModelChatMessage(item.Role, item.Content)).ToArray(),
