@@ -14,6 +14,7 @@ public partial class SettingsWindow : Window
         var settings = AiProviderSettings.Load();
         OllamaEndpointBox.Text = settings.OllamaEndpoint;
         OllamaModelBox.Text = settings.OllamaModel;
+        OllamaCodingModelBox.Text = settings.OllamaCodingModel;
         AutomaticModelRoutingCheckBox.IsChecked = settings.EnableAutomaticModelRouting;
         AutomaticModelUnloadCheckBox.IsChecked = settings.EnableAutomaticModelUnload;
         OllamaFastModelBox.Text = settings.OllamaFastModel;
@@ -138,6 +139,7 @@ public partial class SettingsWindow : Window
             var settings = AiProviderSettings.Load();
             settings.OllamaEndpoint = endpoint;
             settings.OllamaModel = model;
+            settings.OllamaCodingModel = OllamaCodingModelBox.Text.Trim();
             settings.EnableAutomaticModelRouting = AutomaticModelRoutingCheckBox.IsChecked == true;
             settings.EnableAutomaticModelUnload = AutomaticModelUnloadCheckBox.IsChecked == true;
             settings.OllamaFastModel = OllamaFastModelBox.Text.Trim();
