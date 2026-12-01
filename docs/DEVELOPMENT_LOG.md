@@ -159,3 +159,13 @@
 - CI run `46633026149` на commit `d02d0949` подтвердил security tests, intelligence tests, Windows x64 publish и ASTER Connect bundling; на момент записи upload standalone Connect artifact ещё выполнялся.
 - Сравнение с baseline `feature/aster-evolution-7-baseline-1.0`: 38 commits ahead, 0 behind. `main` не затронут.
 - Следующий gate: завершение CI и реальная проверка на Windows/Ollama пользователя. До этого Model Hub остаётся TESTING.
+
+
+## 2026-12-01 — CI подтверждён для центрального Model Hub
+
+- Workflow run `46633026149` для commit `d02d0949a346b461f45c9d750ad0be36caea8a48` завершился SUCCESS.
+- Успешны: 5 ASTER Connect security tests, весь ASTER intelligence test suite, self-contained Connect publish, Windows x64 application publish, bundling и оба artifact uploads.
+- Windows artifact `15481050919`, SHA256 `14271e2ac4f439d32716ca091b806e7b8d767e57a649354e344de8f37b838c72`.
+- ASTER Connect artifact `15480641295`, SHA256 `8f3fe88b3c817a66916d3564261a3615959cd80f42f12a6a73f8a39e13774fd4`.
+- Код центрального Model Hub и подключение основного чата к `AiModelHub` прошли CI. Это не заменяет локальную проверку на Windows/Ollama пользователя.
+- Model Hub остаётся `TESTING` до локального runtime-сценария, проверки `ollama ps` и безопасного переключения моделей на целевой машине.
