@@ -6,7 +6,7 @@
 **Текущая ветка:** `feature/aster-evolution-8.0`  
 **Базовая точка Evolution 8.0:** `4050318365a5641fa7c3b2b13a586d6c65c6f6ce`  
 **Последний code commit:** `d02d0949a346b461f45c9d750ad0be36caea8a48`  
-**Последний документационный commit:** `af584c9de7a6ed5e01545cc66a920aa3a1df5809`
+**Предыдущий документационный checkpoint:** `728352ba4fb440d517780822accb3435f5eb7de2`
 
 > Это состояние удалённого GitHub-репозитория. Локальная рабочая копия пользователя была удалена ранее; её новое расположение не подтверждено. Локальный git status, сборка на компьютере пользователя и установленное приложение не проверялись.
 
@@ -20,7 +20,7 @@
 - Создана новая изолированная ветка `feature/aster-evolution-7-baseline-1.0` от `f8985a626b8bcdd410dd742a9bca3d87fd2debcb`.
 - В ней создан документационный commit `292ca50a8fddeaa1fc1190cbd5b9fbd2bf9c5351`: root README теперь различает WPF-линейку и ранний Electron-прототип.
 - README-only commit не запускал WPF workflow, поскольку root README не входит в его path filters. Для последующих обновлений файлов в `docs/**` workflow должен запускаться.
-- Актуальное сравнение `feature/aster-evolution-7-baseline-1.0...feature/aster-evolution-8.0`: 38 commits ahead, 0 behind. В Evolution 8.0 уже присутствовали audit и отдельные model-routing изменения до текущей серии работ.
+- Актуальное сравнение `feature/aster-evolution-7-baseline-1.0...feature/aster-evolution-8.0`: 43 commits ahead, 0 behind. В Evolution 8.0 уже присутствовали audit и отдельные model-routing изменения до текущей серии работ.
 - В текущей сессии добавлены изменения в тесты, маршрутизацию вложенных исходников и безопасные настройки model unload; см. `DEVELOPMENT_LOG.md`.
 - Не выполнять merge в `main`; не считать локальную копию пользователя синхронизированной.
 
@@ -99,10 +99,10 @@
 ## Следующий конкретный шаг
 
 1. CI для commit `d02d0949a346b461f45c9d750ad0be36caea8a48` — run `46633026149`, SUCCESS; тесты, сборка, bundling и artifact uploads подтверждены.
-2. Завершить проверку CI последнего commit и устранить возможные регрессии.
-3. Восстановить копию ветки в отдельной новой папке, не затрагивая пользовательские каталоги.
-4. На компьютере пользователя выполнить read-only проверку Git/SDK/Ollama и `ollama ps`, затем ограниченный ASTER/Ollama runtime-тест. Не выгружать модели, запущенные вне ASTER.
-5. После runtime-проверки повторно сверить Model Hub lifecycle и безопасность переключения.
+2. Восстановить копию ветки в отдельной новой папке, не затрагивая пользовательские каталоги.
+3. Выполнить локальные unit/integration tests и read-only проверку Ollama/`ollama ps`.
+4. Запустить ASTER с одной выбранной моделью и проверить health, chat, capability routing и безопасное переключение.
+5. Не выгружать модели, запущенные вне ASTER; если `ollama ps` показывает внешне загруженную модель, не выполнять тест переключения до отдельного согласования.
 
 ## Статусы разработки
 
@@ -164,3 +164,14 @@ A CI compile error identified that the Coding model field was nested inside the 
 - Подтверждены: 5 ASTER Connect security tests, ASTER intelligence test suite, self-contained ASTER Connect publish, Windows x64 app publish, bundling и оба artifact uploads.
 - Windows artifact: `15481050919`, SHA256 `14271e2ac4f439d32716ca091b806e7b8d767e57a649354e344de8f37b838c72`.
 - ASTER Connect artifact: `15480641295`, SHA256 `8f3fe88b3c817a66916d3564261a3615959cd80f42f12a6a73f8a39e13774fd4`.
+
+
+## Срез состояния после Model Hub implementation — 2026-12-01
+
+- Текущая ветка: `feature/aster-evolution-8.0`; baseline `feature/aster-evolution-7-baseline-1.0`; на момент этого snapshot — 43 commits ahead, 0 behind.
+- Code checkpoint: `d02d0949a346b461f45c9d750ad0be36caea8a48`.
+- Full CI: run `46633026149`, SUCCESS. Подтверждены ASTER Connect security tests, ASTER intelligence tests, Windows x64 publish, connector bundling и оба artifact uploads.
+- Центральные Core-компоненты `IAiModelProvider`, `AiModelProviderRegistry`, `AiModelHub`, `AiModelCapabilityRouter` реализованы и подключены к основному чату и Coding-role selection.
+- Ollama provider adapter имеет read-only discovery/health, chat dispatch и loaded-state mapping. Автоматическая выгрузка остаётся opt-in.
+- Capability metadata для Ollama пока основана на известном имени модели; это начальная классификация, не результат отдельного benchmark. Контекстные лимиты и оценка памяти моделей пока не считаются достоверно установленными, если провайдер их не сообщает.
+- Статус P0: TESTING. Необходим локальный runtime-тест на Windows/Ollama пользователя. До его прохождения нельзя помечать Model Hub VERIFIED.

@@ -169,3 +169,13 @@
 - ASTER Connect artifact `15480641295`, SHA256 `8f3fe88b3c817a66916d3564261a3615959cd80f42f12a6a73f8a39e13774fd4`.
 - Код центрального Model Hub и подключение основного чата к `AiModelHub` прошли CI. Это не заменяет локальную проверку на Windows/Ollama пользователя.
 - Model Hub остаётся `TESTING` до локального runtime-сценария, проверки `ollama ps` и безопасного переключения моделей на целевой машине.
+
+
+## 2026-12-01 — Model Hub checkpoint: CI полностью завершён
+
+- Подтверждён полный SUCCESS workflow run `46633026149` для code commit `d02d0949a346b461f45c9d750ad0be36caea8a48`.
+- Успешны все шаги: PowerShell validation, .NET restore, 5 ASTER Connect security tests, ASTER intelligence tests, self-contained connector publish, Windows x64 app publish, bundling и оба artifact uploads.
+- Artifact `ASTER-AI-Workstation-1.0-music-control-win-x64`: ID `15481050919`, SHA256 `14271e2ac4f439d32716ca091b806e7b8d767e57a649354e344de8f37b838c72`.
+- Artifact `ASTER-Connect-0.7-win-x64-self-contained`: ID `15480641295`, SHA256 `8f3fe88b3c817a66916d3564261a3615959cd80f42f12a6a73f8a39e13774fd4`.
+- `feature/aster-evolution-8.0` остаётся изолированной; `main` не изменялся. Ветка на момент текущего документационного checkpoint — 43 commits ahead, 0 behind baseline.
+- Model Hub P0 по исходному коду и CI реализован на первом provider-neutral срезе, но остаётся TESTING до локального runtime-подтверждения Ollama и безопасного переключения на целевом ноутбуке.
