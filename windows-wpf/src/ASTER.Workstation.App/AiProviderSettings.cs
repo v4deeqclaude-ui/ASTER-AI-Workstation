@@ -9,6 +9,7 @@ public sealed class AiProviderSettings
     public string OllamaEndpoint { get; set; } = "http://localhost:11434";
     public string OllamaModel { get; set; } = "qwen3:1.7b";
     public string OllamaEmbeddingModel { get; set; } = "nomic-embed-text";
+    public string OllamaCodingModel { get; set; } = "qwen2.5-coder:3b";
     public bool EnableAutomaticModelRouting { get; set; } = true;
     public bool EnableAutomaticModelUnload { get; set; } = false;
     public string OllamaFastModel { get; set; } = "qwen3.5:4b";
