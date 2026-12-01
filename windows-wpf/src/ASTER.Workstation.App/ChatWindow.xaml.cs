@@ -518,7 +518,7 @@ public partial class ChatWindow : UserControl
             var configuredModel = settings.OllamaModel;
             var inferenceDecision = AsterInferenceRouter.Select(
                 configuredModel,
-                text,
+                promptText,
                 priorUserMessageForIntent);
             var selectedModel = configuredModel;
             var requiresDeepModel = inferenceDecision.Profile == "Deep" || configuredServers.Any(x => x.Enabled);
@@ -535,7 +535,7 @@ public partial class ChatWindow : UserControl
                         requiresDeepModel,
                         installedModels,
                         AsterPerformanceManager.GetAvailablePhysicalMemoryBytes(),
-                        requiresCoding: AsterInferenceRouter.IsCodingTask(text, priorUserMessageForIntent),
+                        requiresCoding: AsterInferenceRouter.IsCodingTask(promptText, priorUserMessageForIntent),
                         codingModel: settings.OllamaCodingModel);
                     selectedModel = modelSelection.Model;
                     WorkspaceActivityLog.Write(
@@ -557,7 +557,7 @@ public partial class ChatWindow : UserControl
 
             inferenceDecision = AsterInferenceRouter.Select(
                 selectedModel,
-                text,
+                promptText,
                 priorUserMessageForIntent,
                 forceDeepReasoning: requiresDeepModel);
             WorkspaceActivityLog.Write(
