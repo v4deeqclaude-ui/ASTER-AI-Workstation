@@ -34,7 +34,9 @@
 | ASTER Connect security tests | VERIFIED | CI run `46631941936` завершил security tests успешно |
 | Ollama chat | IMPLEMENTED | Основной чат использует `IAiModelProvider` через `OllamaModelProvider`; локальное соединение ещё не проверено |
 | Model selection / inference routing | TESTING | Есть Fast/Deep/Coding, provider-neutral capability router и RAM guardrails; универсальный selector ещё требует интеграции во все task roles |
-| Provider-neutral Model Hub contracts | IMPLEMENTED | `IAiModelProvider`, model descriptors/capabilities, chat contracts и capability router добавлены; CI tests passed |\n| Ollama provider adapter | IMPLEMENTED | Discovery, health, chat и loaded-state mapping; подключён к основному чату |\n| Serial local model resource slot | IMPLEMENTED | Общая последовательная очередь присутствует |
+| Provider-neutral Model Hub contracts | IMPLEMENTED | `IAiModelProvider`, model descriptors/capabilities, chat contracts и capability router добавлены; CI tests passed |
+| Ollama provider adapter | IMPLEMENTED | Discovery, health, chat и loaded-state mapping; подключён к основному чату |
+| Serial local model resource slot | IMPLEMENTED | Общая последовательная очередь присутствует |
 | Task planner / execution ledger | IMPLEMENTED | Сервисы и SQLite-состояния присутствуют |
 | MCP runtime | IMPLEMENTED | Код присутствует; подключение пользовательских MCP-серверов не подтверждено |
 | Unity / Blender workspaces | IMPLEMENTED | Контекстные сервисы присутствуют; реальные редакторы отдельно не проверены |
