@@ -94,6 +94,20 @@ public sealed class AsterInferenceRouterTests
     }
 
     [Fact]
+    public void IsCodingTask_DetectsSourceCodeIncludedInAttachmentContext()
+    {
+        const string attachmentContext = "Проверь приложенный файл:\npublic sealed class PlayerController { }";
+
+        Assert.True(AsterInferenceRouter.IsCodingTask(attachmentContext));
+    }
+
+    [Fact]
+    public void IsCodingTask_DoesNotClassifySimpleConversationAsCoding()
+    {
+        Assert.False(AsterInferenceRouter.IsCodingTask("Привет, как дела?"));
+    }
+
+    [Fact]
     public void Select_UsesSmallOutputBudgetForFastMode()
     {
         var decision = AsterInferenceRouter.Select("qwen3:1.7b", "Привет");
