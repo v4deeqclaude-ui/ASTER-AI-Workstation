@@ -76,7 +76,9 @@ public static class AsterModelSelectionService
         bool requiresDeepReasoning,
         IEnumerable<string>? installedModels,
         long availableMemoryBytes,
-        bool automaticRoutingEnabled = true)
+        bool automaticRoutingEnabled = true,
+        bool requiresCoding = false,
+        string? codingModel = null)
     {
         var configured = (configuredModel ?? "").Trim();
         if (configured.Length == 0)
@@ -86,14 +88,24 @@ public static class AsterModelSelectionService
             return new AsterModelSelectionDecision(
                 configured, "Configured", "Автоматическая маршрутизация отключена.");
 
-        if (!configured.StartsWith("qwen", StringComparison.OrdinalIgnoreCase))
-            return new AsterModelSelectionDecision(
-                configured, "Configured", "Автоматический выбор Qwen не применяется к другой семье моделей.");
-
         var installed = (installedModels ?? Array.Empty<string>())
             .Where(model => !string.IsNullOrWhiteSpace(model))
             .Select(model => model.Trim())
             .ToArray();
+
+        if (requiresCoding &&
+            IsInstalled(installed, codingModel) &&
+            availableMemoryBytes >= FastModelMinimumAvailableMemoryBytes)
+        {
+            return new AsterModelSelectionDecision(
+                codingModel!.Trim(),
+                "Coding",
+                "Для задачи с кодом выбрана установленная специализированная модель; запас RAM достаточен по консервативному порогу 6.5 ГиБ.");
+        }
+
+        if (!configured.StartsWith("qwen", StringComparison.OrdinalIgnoreCase))
+            return new AsterModelSelectionDecision(
+                configured, "Configured", "Для этой задачи нет доступной специализированной роли; сохранена настроенная модель.");
 
         if (requiresDeepReasoning &&
             IsInstalled(installed, deepModel) &&
