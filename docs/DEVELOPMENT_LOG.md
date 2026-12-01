@@ -146,3 +146,16 @@
 - Изменения находятся только в `feature/aster-evolution-8.0`; сравнение с baseline — 29 commits ahead, 0 behind. `main` не затронут.
 - Автоматическая выгрузка моделей остаётся opt-in. Ни один локальный Ollama model lifecycle не запускался из удалённой среды.
 - Следующий шаг: добавить provider registry, интегрировать capability routing в текущую task-role policy и затем выполнить локальный runtime-тест на компьютере пользователя.
+
+
+## 2026-12-01 — Центральный AiModelHub и capability routing
+
+- Добавлены `AiModelProviderRegistry` и `AiModelHub` в Core. Registry обеспечивает уникальные case-insensitive provider IDs; Hub объединяет discovery, health checks, capability selection и chat dispatch.
+- Основной `ChatWindow` переведён с прямого вызова `OllamaModelProvider` на центральный `AiModelHub`. Все основные и recovery/retry запросы проходят через Hub.
+- `AsterModelSelectionService` подключён к provider-neutral `AiModelCapabilityRouter` для Coding-role выбора; прежний Fast/Deep fallback сохранён для совместимости.
+- Добавлены `AiModelHubTests` на объединение каталогов, health checks, dispatch по provider ID, duplicate ID rejection и unknown provider handling.
+- CI для промежуточного commit `5b9bbb21538e98164951de5c478eda34b36e7dbb` выявил несовместимость method-group с optional parameters в `Select`; заменено на явную lambda в commit `698d896bc8206de38947655587e69261286b60d7`.
+- Промежуточный commit `cc522946c942bdf3edf70c46de3afecb7ef32a3d` оставил два retry вызова на старом идентификаторе `provider`; исправлено в `d02d0949a346b461f45c9d750ad0be36caea8a48`, все тесты последнего CI run прошли.
+- CI run `46633026149` на commit `d02d0949` подтвердил security tests, intelligence tests, Windows x64 publish и ASTER Connect bundling; на момент записи upload standalone Connect artifact ещё выполнялся.
+- Сравнение с baseline `feature/aster-evolution-7-baseline-1.0`: 38 commits ahead, 0 behind. `main` не затронут.
+- Следующий gate: завершение CI и реальная проверка на Windows/Ollama пользователя. До этого Model Hub остаётся TESTING.
