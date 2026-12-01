@@ -7,6 +7,7 @@ using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using ASTER.Workstation.Core.Models;
 using ASTER.Workstation.Core.Services;
 using ASTER.Workstation.Data.Database;
 using Microsoft.Win32;
@@ -940,6 +941,7 @@ public partial class ChatWindow : UserControl
         bool allowAutomaticModelUnload = false)
     {
         var monitor = OllamaConnectionMonitor.Shared;
+        var provider = new OllamaModelProvider(endpoint, allowAutomaticUnload: allowAutomaticModelUnload);
         monitor.UpdateConfiguration(endpoint, model);
 
         for (var attempt = 1; attempt <= 3; attempt++)
@@ -961,10 +963,14 @@ public partial class ChatWindow : UserControl
 
         try
         {
-            return await OllamaChatClient.SendAsync(
-                endpoint, model, history, cancellationToken, think,
-                outputTokenBudget: outputTokenBudget,
-                allowAutomaticModelUnload: allowAutomaticModelUnload);
+            var response = await provider.SendChatAsync(
+                new AiModelChatRequest(
+                    model,
+                    history.Select(item => new AiModelChatMessage(item.Role, item.Content)).ToArray(),
+                    outputTokenBudget,
+                    think),
+                cancellationToken);
+            return response.Content;
         }
         catch (InvalidOperationException ex) when (AsterAnswerCompletionGuard.IsRetryableEmptyResponse(ex))
         {
@@ -972,10 +978,14 @@ public partial class ChatWindow : UserControl
                 "ANSWER_COMPLETION",
                 "Модель не вернула пользовательский текст. Выполняется одна ограниченная повторная попытка без внутреннего режима рассуждения.");
             var retryHistory = AsterAnswerCompletionGuard.BuildRetryHistory(history);
-            var completedAnswer = await OllamaChatClient.SendAsync(
-                endpoint, model, retryHistory, cancellationToken,
-                think: false, outputTokenBudget: Math.Max(outputTokenBudget ?? 512, 768),
-                allowAutomaticModelUnload: allowAutomaticModelUnload);
+            var retryResponse = await provider.SendChatAsync(
+                new AiModelChatRequest(
+                    model,
+                    retryHistory.Select(item => new AiModelChatMessage(item.Role, item.Content)).ToArray(),
+                    Math.Max(outputTokenBudget ?? 512, 768),
+                    EnableReasoning: false),
+                cancellationToken);
+            var completedAnswer = retryResponse.Content;
             if (string.IsNullOrWhiteSpace(completedAnswer))
                 throw new InvalidOperationException("Модель повторно не вернула итоговый ответ. Сообщение сохранено в истории; попробуй ещё раз.");
             return completedAnswer;
@@ -994,8 +1004,14 @@ public partial class ChatWindow : UserControl
             if (!monitor.Current.IsReady)
                 throw new InvalidOperationException("Соединение с Ollama не восстановлено. Сообщение сохранено в истории; попробуй отправить его ещё раз.");
             StatusText.Text = "Соединение восстановлено. Повторяем запрос один раз…";
-            return await OllamaChatClient.SendAsync(
-                endpoint, model, history, cancellationToken, think, outputTokenBudget: outputTokenBudget);
+            var retryResponse = await provider.SendChatAsync(
+                new AiModelChatRequest(
+                    model,
+                    history.Select(item => new AiModelChatMessage(item.Role, item.Content)).ToArray(),
+                    outputTokenBudget,
+                    think),
+                cancellationToken);
+            return retryResponse.Content;
         }
     }
 
