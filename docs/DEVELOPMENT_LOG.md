@@ -105,3 +105,10 @@
 - Reverted the default for new settings to `EnableAutomaticModelUnload = false` and restored the unchecked UI state with an explicit warning. Users may still opt in manually.
 - Updated the settings test to assert the conservative default. This preserves existing user settings and does not send any unload request to Ollama.
 - This is a safety correction, not a removal of model lifecycle support. A future default-on design requires a cross-client lease/ownership protocol or another reliable usage guard.
+
+
+## 2026-12-01 — CI feedback: source-code detection
+
+- CI executed the new intelligence suite and exposed one failing assertion: `IsCodingTask_DetectsSourceCodeIncludedInAttachmentContext` did not recognize a C# declaration because the marker list covered Russian `класс` but not the English C# keyword `class`.
+- Expanded code markers to recognize common source constructs (class/namespace/using/public/private/void/return/async/await/def/import). This is a targeted fix to the failing test; final validation remains pending.
+- The automatic model-unload default was restored to opt-in in commit `edfa8d00452fc04485a272b4090898ba6f28f195` because Ollama does not provide a reliable cross-client active-use lease.

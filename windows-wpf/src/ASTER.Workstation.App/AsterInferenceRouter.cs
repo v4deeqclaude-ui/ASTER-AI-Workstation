@@ -25,7 +25,9 @@ public static class AsterInferenceRouter
     private static readonly string[] CodeMarkers =
     {
         "код", "программ", "скрипт", "класс ", "метод ", "функци",
-        "c#", "powershell", "sql", "exception", "stack trace", "api"
+        "class ", "namespace ", "using system", "public sealed", "public static",
+        "private ", "protected ", "void ", "return ", "async ", "await ",
+        "def ", "import ", "c#", "powershell", "sql", "exception", "stack trace", "api"
     };
 
     public static bool IsCodingTask(string? message, string? priorUserMessage = null)
