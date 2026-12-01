@@ -14,7 +14,7 @@ public sealed class OllamaModelProviderTests
         using var http = new HttpClient(new RoutingHandler(request =>
         {
             Assert.Equal("/api/version", request.RequestUri!.AbsolutePath);
-            return Json(HttpStatusCode.OK, """{"version":"0.40.19"}""");
+            return Task.FromResult(Json(HttpStatusCode.OK, """{"version":"0.40.19"}"""));
         }));
         var provider = new OllamaModelProvider("http://localhost:11434", http);
 
@@ -30,7 +30,7 @@ public sealed class OllamaModelProviderTests
     {
         using var http = new HttpClient(new RoutingHandler(request =>
         {
-            return request.RequestUri!.AbsolutePath switch
+            var response = request.RequestUri!.AbsolutePath switch
             {
                 "/api/tags" => Json(HttpStatusCode.OK,
                     """{"models":[{"name":"qwen3.5:4b"},{"name":"qwen2.5-coder:3b"},{"name":"gemma3:4b"}]}"""),
@@ -38,6 +38,7 @@ public sealed class OllamaModelProviderTests
                     """{"models":[{"name":"qwen3.5:4b","size":2048}]}"""),
                 _ => throw new InvalidOperationException("Unexpected endpoint.")
             };
+            return Task.FromResult(response);
         }));
         var lifecycle = new AsterModelLifecycleService(http);
         var provider = new OllamaModelProvider("http://localhost:11434", http, lifecycle);
@@ -103,14 +104,5 @@ public sealed class OllamaModelProviderTests
         protected override Task<HttpResponseMessage> SendAsync(
             HttpRequestMessage request,
             CancellationToken cancellationToken) => handler(request);
-    }
-
-    private sealed class RoutingHandler(Func<HttpRequestMessage, HttpResponseMessage> handler)
-        : HttpMessageHandler
-    {
-        protected override Task<HttpResponseMessage> SendAsync(
-            HttpRequestMessage request,
-            CancellationToken cancellationToken) =>
-            Task.FromResult(handler(request));
     }
 }
