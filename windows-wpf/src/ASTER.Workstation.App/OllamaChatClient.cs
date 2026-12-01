@@ -36,7 +36,9 @@ public static class OllamaChatClient
         bool? think = null,
         string keepAlive = "10m",
         int? outputTokenBudget = null,
-        bool allowAutomaticModelUnload = false)
+        bool allowAutomaticModelUnload = false,
+        HttpClient? httpClient = null,
+        AsterModelLifecycleService? lifecycleService = null)
     {
         if (string.IsNullOrWhiteSpace(model))
             throw new InvalidOperationException("Не указана локальная модель Ollama.");
@@ -45,6 +47,8 @@ public static class OllamaChatClient
         requestTimeout.CancelAfter(TimeSpan.FromMinutes(5));
         var effectiveToken = requestTimeout.Token;
         var baseUri = NormalizeEndpoint(endpoint);
+        var httpClientToUse = httpClient ?? Http;
+        var lifecycle = lifecycleService ?? AsterModelLifecycleService.Shared;
         var messages = history.Select(item => new
         {
             role = item.Role == "assistant" ? "assistant" : item.Role == "system" ? "system" : "user",
@@ -76,12 +80,12 @@ public static class OllamaChatClient
 
         var queueTimer = Stopwatch.StartNew();
         using var modelSlot = await AsterResourceIntelligenceService.AcquireModelSlotAsync(effectiveToken);
-        await AsterModelLifecycleService.Shared.PrepareModelRequestAsync(
+        await lifecycle.PrepareModelRequestAsync(
             baseUri.AbsoluteUri, model, effectiveToken, allowAutomaticModelUnload);
         var queueMilliseconds = queueTimer.ElapsedMilliseconds;
         var resourcesBefore = AsterPerformanceManager.GetSnapshot();
         var requestTimer = Stopwatch.StartNew();
-        using var response = await Http.SendAsync(request, effectiveToken);
+        using var response = await httpClientToUse.SendAsync(request, effectiveToken);
         var body = await response.Content.ReadAsStringAsync(effectiveToken);
         var resourcesAfter = AsterPerformanceManager.GetSnapshot();
         if (!response.IsSuccessStatusCode)
@@ -107,7 +111,7 @@ public static class OllamaChatClient
                 WritePerformanceMetrics(
                     document.RootElement, model, think, queueMilliseconds,
                     requestTimer.ElapsedMilliseconds, resourcesBefore, resourcesAfter);
-                AsterModelLifecycleService.Shared.RecordSuccessfulUse(baseUri.AbsoluteUri, model, allowAutomaticModelUnload);
+                lifecycle.RecordSuccessfulUse(baseUri.AbsoluteUri, model, allowAutomaticModelUnload);
                 return answer.Trim();
             }
         }
