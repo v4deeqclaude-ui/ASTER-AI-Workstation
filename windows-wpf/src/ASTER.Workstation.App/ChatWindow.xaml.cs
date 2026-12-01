@@ -522,8 +522,7 @@ public partial class ChatWindow : UserControl
                 priorUserMessageForIntent);
             var selectedModel = configuredModel;
             var requiresDeepModel = inferenceDecision.Profile == "Deep" || configuredServers.Any(x => x.Enabled);
-            if (settings.EnableAutomaticModelRouting &&
-                configuredModel.StartsWith("qwen", StringComparison.OrdinalIgnoreCase))
+            if (settings.EnableAutomaticModelRouting)
             {
                 try
                 {
@@ -535,7 +534,9 @@ public partial class ChatWindow : UserControl
                         settings.OllamaDeepModel,
                         requiresDeepModel,
                         installedModels,
-                        AsterPerformanceManager.GetAvailablePhysicalMemoryBytes());
+                        AsterPerformanceManager.GetAvailablePhysicalMemoryBytes(),
+                        requiresCoding: AsterInferenceRouter.IsCodingTask(text, priorUserMessageForIntent),
+                        codingModel: settings.OllamaCodingModel);
                     selectedModel = modelSelection.Model;
                     WorkspaceActivityLog.Write(
                         "MODEL_ROUTER",
