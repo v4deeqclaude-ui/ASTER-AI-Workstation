@@ -131,3 +131,18 @@
 - Safety decision: `EnableAutomaticModelUnload` остаётся `false` по умолчанию. Ollama не предоставляет достоверного cross-client lease, поэтому ASTER не может безопасно предположить, что модель, ранее использованная ASTER, больше не нужна другому приложению.
 - Локальная рабочая копия и локальный Ollama runtime не проверялись; CI не заменяет проверку на Windows-компьютере пользователя.
 - Следующий шаг: ввести минимальные provider-neutral Model Hub contracts в Core и подключить их к существующему Ollama пути без параллельного дублирования клиента.
+
+
+## 2026-12-01 — Provider-neutral Model Hub: первый рабочий срез
+
+- Созданы Core-контракты: `IAiModelProvider`, `AiModelDescriptor`, `AiModelCapability`, chat request/response и provider health.
+- Реализован `OllamaModelProvider` с read-only health check, model discovery через существующий lifecycle snapshot, mapping capability metadata и chat execution.
+- Основной `ChatWindow` переведён на `IAiModelProvider`; обработка пустого ответа и retry после восстановления соединения используют тот же адаптер.
+- `OllamaChatClient` расширен injection-параметрами `HttpClient` и `AsterModelLifecycleService`, что позволило тестировать адаптер без реального Ollama и не дублировать HTTP-клиент.
+- Добавлен `AiModelCapabilityRouter` с фильтрацией по требуемым возможностям, установленным моделям, preferred provider/model и RAM safety floor. При нехватке RAM он рассматривает только модели, для которых `/api/ps` подтвердил `IsLoaded == true`; неизвестное состояние не считается безопасным.
+- Добавлены `OllamaModelProviderTests` и `AiModelCapabilityRouterTests`.
+- CI run `46631367950` для промежуточного commit `fe239d6b` подтвердил provider adapter tests; CI run `46631941936` для commit `ef694bd41142f034ad4f23e10d31890ecd627cff` завершился SUCCESS целиком: 5 security tests, intelligence tests, Windows x64 publish, connector bundling и artifact upload.
+- В ходе первого тестового запуска CI обнаружил дублирующее объявление test HTTP handler; ошибка исправлена отдельным commit `fe239d6b`, повторный запуск прошёл.
+- Изменения находятся только в `feature/aster-evolution-8.0`; сравнение с baseline — 29 commits ahead, 0 behind. `main` не затронут.
+- Автоматическая выгрузка моделей остаётся opt-in. Ни один локальный Ollama model lifecycle не запускался из удалённой среды.
+- Следующий шаг: добавить provider registry, интегрировать capability routing в текущую task-role policy и затем выполнить локальный runtime-тест на компьютере пользователя.
